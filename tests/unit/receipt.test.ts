@@ -23,6 +23,6 @@ describe("payment receipt", () => {
     expect(e.subject).toBe("Payment received: ₹900 · Receipt RCPT/2026-27/002 from VJAS");
     expect(e.text).toContain("Thank you!");
     expect(e.text).toContain("Balance due: Nil · paid in full");
-    expect(e.html).toContain("Download receipt");
+    expect(e.html).toContain("View &amp; download receipt");
   });
 });

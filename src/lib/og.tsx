@@ -72,6 +72,19 @@ export interface CardContent {
   hex?: string | null;
   /** The sender's own logo, as a data URI. */
   brandLogo?: string | null;
+  /** A big blue tick (a confirmed payment). */
+  tick?: boolean;
+}
+
+/** A blue verified tick: blue disc, white check, white ring so it stands out on any colour. */
+export function BlueTick({ size = 150 }: { size?: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: size, height: size, borderRadius: 999, background: "#1d9bf0", border: `${Math.round(size / 15)}px solid #ffffff` }}>
+      <svg width={size * 0.5} height={size * 0.5} viewBox="0 0 24 24">
+        <path d="M4.5 12.5l5 5 10-11" fill="none" stroke="#ffffff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
 }
 
 /** `cache`: "private" for anything behind a link token (a revoked link must stop showing at once). */
@@ -109,7 +122,8 @@ export async function renderCard(c: CardContent, { cache = "private" }: { cache?
               <div style={{ ...oneLine, fontSize: 32, fontWeight: 600 }}>{c.headline}</div>
               {c.amount && <div style={{ ...oneLine, fontSize: 96, fontWeight: 600, letterSpacing: -4, lineHeight: 1 }}>{c.amount}</div>}
             </div>
-            {c.chips && c.chips.length > 0 && (
+            {c.tick && <BlueTick />}
+            {!c.tick && c.chips && c.chips.length > 0 && (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
                 {c.chips.map((chip) => (
                   <div key={chip} style={{ display: "flex", borderRadius: 999, padding: "8px 18px", fontSize: 22, fontWeight: 600, background: w.fg === INK ? "rgba(29,29,27,0.1)" : "rgba(255,255,255,0.14)" }}>

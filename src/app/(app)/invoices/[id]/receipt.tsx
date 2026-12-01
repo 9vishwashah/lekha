@@ -27,12 +27,12 @@ export interface ReceiptPayment {
   paid_on: string;
 }
 
-/** The client's own link to this receipt (the PDF), through the invoice's public link. */
+/** The client's receipt page (blue tick, Download receipt), through the invoice's public link. */
 export function publicReceiptUrl(invoiceUrl: string | null, receiptNo: string) {
   if (!invoiceUrl) return null;
   const u = new URL(invoiceUrl);
   const token = u.pathname.split("/")[2];
-  return token ? `${u.origin}/api/invoice/${token}/receipt?no=${encodeURIComponent(receiptNo)}` : null;
+  return token ? `${u.origin}/invoice/${token}/receipt?no=${encodeURIComponent(receiptNo)}` : null;
 }
 
 /** "Receipt ready": download it, send it on WhatsApp, or email it. Opens after recording a payment. */

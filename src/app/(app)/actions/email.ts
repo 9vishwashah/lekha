@@ -151,7 +151,7 @@ export async function emailReceipt(invoiceId: string, paymentId: string, to?: st
   if (!isEmail(address)) return { ok: false, error: "Add the client's email address" };
   const link = await invoiceLink(ctx.db, id);
   const token = link ? new URL(link).pathname.split("/")[2] : null;
-  const url = token ? `${appUrl()}/api/invoice/${token}/receipt?no=${encodeURIComponent(payment.receipt_no)}` : null;
+  const url = token ? `${appUrl()}/invoice/${token}/receipt?no=${encodeURIComponent(payment.receipt_no)}` : null;
   const r = receiptFor(payment, payments ?? [], i);
   const me = await senderIdentity();
   const business = (i.seller_snapshot as { business_name?: string } | null)?.business_name || ctx.workspace.name;

@@ -286,7 +286,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
                   <span className="num font-semibold text-in">{formatINR(toPaise(x.amount))}</span>
                   {x.receipt_no && (
                     <a
-                      href={`/api/invoice/${token}/receipt?no=${encodeURIComponent(x.receipt_no)}`}
+                      href={`/invoice/${token}/receipt?no=${encodeURIComponent(x.receipt_no)}`}
                       className="inline-flex h-9 items-center gap-1.5 rounded-full bg-sunken px-3 text-[13px] font-medium"
                     >
                       <Download className="size-3.5" /> Receipt

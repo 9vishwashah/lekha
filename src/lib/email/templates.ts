@@ -151,7 +151,7 @@ export function receiptEmail(p: {
       ...(p.invoiceNo ? [{ label: "Against invoice", value: p.invoiceNo }] : []),
       { label: "Balance due", value: p.balanceAfter > 0n ? rupees(p.balanceAfter) : "Nil · paid in full", tone: p.balanceAfter > 0n ? undefined : ("in" as const) },
     ],
-    button: p.url ? { label: "Download receipt", url: p.url } : undefined,
+    button: p.url ? { label: "View & download receipt", url: p.url } : undefined,
     footer: `Sent by ${p.sender} from ${p.business} using Lekha. Reply to this email to reach them directly.`,
   });
   return { subject: `Payment received: ${rupees(p.amount)} · Receipt ${p.receiptNo} from ${p.business}`, html, text };
