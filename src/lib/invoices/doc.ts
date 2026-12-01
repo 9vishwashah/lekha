@@ -96,6 +96,40 @@ export interface InvoiceDoc {
   footer: string | null;
   payment: DocPayment;
   digitalUrl: string | null;
+  /** Your own letterhead behind the page, and the table's renamed or hidden columns. */
+  layout: DocLayout;
+}
+
+export type ColumnKey = "n" | "item" | "description" | "hsn" | "qty" | "rate" | "disc" | "taxable" | "gst" | "amount";
+export type ColumnOverrides = Partial<Record<ColumnKey, { label?: string; hidden?: boolean }>>;
+
+/** As stored on the invoice (public.invoices.layout). */
+export interface InvoiceLayout {
+  letterhead?: string | null;
+  top?: number;
+  bottom?: number;
+  columns?: ColumnOverrides;
+}
+
+export interface DocLayout {
+  /** Public URL of the full-page letterhead image, or null for Lekha's own header and footer. */
+  letterhead: string | null;
+  /** Space kept clear for the letterhead's header and footer, as a share of the page (0–1). */
+  top: number;
+  bottom: number;
+  columns: ColumnOverrides;
+}
+
+export const LETTERHEAD_DEFAULTS = { top: 18, bottom: 10 };
+
+export function docLayout(l: InvoiceLayout | null | undefined): DocLayout {
+  const letterhead = l?.letterhead ? brandUrl(l.letterhead) : null;
+  return {
+    letterhead,
+    top: letterhead ? (l?.top ?? LETTERHEAD_DEFAULTS.top) / 100 : 0,
+    bottom: letterhead ? (l?.bottom ?? LETTERHEAD_DEFAULTS.bottom) / 100 : 0,
+    columns: l?.columns ?? {},
+  };
 }
 
 export const brandUrl = (path: string | null | undefined) => {
@@ -184,6 +218,7 @@ export interface DocRecord {
   footer: string | null;
   seller: SellerSnapshot;
   payment: PaymentSnapshot;
+  layout?: InvoiceLayout | null;
 }
 
 const qty = (v: string | number) => {
@@ -293,6 +328,7 @@ export function docFromRecord(r: DocRecord, digitalUrl: string | null): InvoiceD
     footer: r.footer,
     payment: paymentOf(r.payment ?? {}, balance, r.invoice_no, s.business_name ?? ""),
     digitalUrl,
+    layout: docLayout(r.layout),
   };
 }
 
@@ -322,6 +358,7 @@ export interface DraftForm {
   terms: string;
   footer: string;
   items: { name: string; description: string; reference_url: string; sku: string; hsn: string; quantity: string; unit: string; rate: string; discount_percent: string; tax_rate: string }[];
+  layout?: InvoiceLayout;
 }
 
 /** From the editor, before anything is saved: the live preview. The numbers use the same engine. */
@@ -397,6 +434,7 @@ export function docFromDraft(f: DraftForm, seller: SellerSnapshot, payment: Paym
     footer: f.footer || null,
     payment: paymentOf(payment, c.grand, f.invoice_no || previewNumber, seller.business_name ?? ""),
     digitalUrl: null,
+    layout: docLayout(f.layout),
   };
 }
 
@@ -412,13 +450,25 @@ const tryRate = (v: string) => {
 // Layout decisions shared by the screen and the PDF
 // ---------------------------------------------------------------------------------------------
 export interface DocColumn {
-  key: "n" | "item" | "description" | "hsn" | "qty" | "rate" | "disc" | "taxable" | "gst" | "amount";
+  key: ColumnKey;
   label: string;
   align: "left" | "right";
   weight: number;
 }
 
+/** The description and amount columns can be renamed but never removed. */
+export const FIXED_COLUMNS: ColumnKey[] = ["item", "amount"];
+
+/** The table's columns with your names, without the ones you hid. */
 export function docColumns(doc: InvoiceDoc): DocColumn[] {
+  const o = doc.layout?.columns ?? {};
+  return standardColumns(doc)
+    .filter((c) => FIXED_COLUMNS.includes(c.key) || !o[c.key]?.hidden)
+    .map((c) => ({ ...c, label: o[c.key]?.label?.trim() || c.label }));
+}
+
+/** Every column this kind of invoice has, with Lekha's names (for the column editor). */
+export function standardColumns(doc: Pick<InvoiceDoc, "type" | "gst" | "items">): DocColumn[] {
   const n: DocColumn = { key: "n", label: doc.type === "project" ? "#" : "Sr.", align: "left", weight: 0.5 };
   const amount: DocColumn = { key: "amount", label: "Amount", align: "right", weight: 1.3 };
   if (doc.type === "project") {

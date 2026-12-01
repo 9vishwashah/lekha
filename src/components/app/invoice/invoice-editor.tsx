@@ -14,6 +14,7 @@ import { INVOICE_TYPES, TEMPLATES, invoiceShareMessage } from "@/lib/domain/invo
 import { GST_STATES } from "@/lib/domain/india";
 import { formatINR } from "@/lib/domain/money";
 import { docFromDraft, totalRows } from "@/lib/invoices/doc";
+import { ColumnsCard, LetterheadCard } from "./layout-editor";
 import { type EditorState, blankItem, configFor, previewPayment } from "@/lib/invoices/editor";
 import type { InvoiceSettings, LibraryItem, PaymentConfig, PaymentProfile } from "@/lib/server/invoices";
 import { whatsappLink, whatsappNumber } from "@/lib/whatsapp";
@@ -145,7 +146,12 @@ export function InvoiceEditor({
           ))}
         </nav>
 
-        {step === "Details" && <DetailsStep form={form} set={set} errors={errors} gstRegistered={Boolean(settings.gst_registered)} />}
+        {step === "Details" && (
+          <>
+            <DetailsStep form={form} set={set} errors={errors} gstRegistered={Boolean(settings.gst_registered)} />
+            <LetterheadCard form={form} set={set} lastLetterhead={settings.letterhead_path ?? null} />
+          </>
+        )}
         {step === "Client" && (
           <ClientStep
             form={form}
@@ -322,7 +328,7 @@ function DetailsStep({ form, set, errors, gstRegistered }: StepProps & { errors:
       <Field label="Payment terms" optional>
         {(p) => <Input {...p} value={form.payment_terms} onChange={(e) => set({ payment_terms: e.target.value })} maxLength={200} placeholder="Due on receipt" />}
       </Field>
-      <Field label="Template">
+      <Field label="Template" hint={form.layout?.letterhead ? "With your letterhead, only the table style and colours are used." : undefined}>
         {(p) => (
           <Select {...p} value={form.template} onChange={(e) => set({ template: e.target.value })}>
             {TEMPLATES.map((t) => (
@@ -488,6 +494,12 @@ function ItemsStep({
   const showDiscount = !project && type !== "service";
   const showHsn = product || gst;
   const update = (i: number, patch: Partial<EditorState["items"][number]>) => set({ items: form.items.map((x, n) => (n === i ? { ...x, ...patch } : x)) });
+  // Hidden columns: no quantity means each line is one amount; names follow your column names.
+  const cols = form.layout?.columns ?? {};
+  const qtyHidden = Boolean(cols.qty?.hidden);
+  const rateHidden = Boolean(cols.rate?.hidden);
+  const named = (key: "item" | "qty" | "rate" | "amount", fallback: string) => cols[key]?.label?.trim() || fallback;
+  const priceLabel = project || qtyHidden ? named("amount", "Amount") : rateHidden ? `${named("rate", "Rate")} (not shown)` : named("rate", "Rate");
   const move = (i: number, by: number) => {
     const next = [...form.items];
     const [row] = next.splice(i, 1);
@@ -496,6 +508,7 @@ function ItemsStep({
   };
   return (
     <div className="flex flex-col gap-3">
+      <ColumnsCard form={form} set={set} doc={doc} />
       {errors.items && <p className="font-medium text-out">{errors.items}</p>}
       {form.items.map((item, i) => (
         <section key={i} className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-surface p-4 ring-1 ring-inset ring-line/70">
@@ -510,7 +523,7 @@ function ItemsStep({
               <IconButton label="Delete line" disabled={form.items.length === 1} onClick={() => set({ items: form.items.filter((_, n) => n !== i) })} icon={Trash2} />
             </span>
           </div>
-          <Field label={project ? "Deliverable" : product ? "Product" : "Service or item"} error={errors[`items.${i}.name`]}>
+          <Field label={named("item", project ? "Deliverable" : product ? "Product" : "Service or item")} error={errors[`items.${i}.name`]}>
             {(p) => <Input {...p} value={item.name} onChange={(e) => update(i, { name: e.target.value })} maxLength={300} />}
           </Field>
           {project && (
@@ -527,10 +540,10 @@ function ItemsStep({
               {showHsn && <Field label={gst ? "HSN/SAC" : "HSN"} optional={!gst}>{(p) => <Input {...p} value={item.hsn} onChange={(e) => update(i, { hsn: e.target.value })} maxLength={12} inputMode="numeric" />}</Field>}
             </div>
           )}
-          <div className={cn("grid gap-3", project ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3")}>
-            {!project && <Field label="Qty">{(p) => <Input {...p} value={item.quantity} onChange={(e) => update(i, { quantity: e.target.value })} inputMode="decimal" />}</Field>}
-            {!project && <Field label="Unit" optional>{(p) => <Input {...p} value={item.unit} onChange={(e) => update(i, { unit: e.target.value })} maxLength={20} placeholder="hrs" />}</Field>}
-            <Field label={project ? "Amount" : "Rate"} error={errors[`items.${i}.rate`]}>
+          <div className={cn("grid gap-3", project || qtyHidden ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 sm:grid-cols-3")}>
+            {!project && !qtyHidden && <Field label={named("qty", "Qty")}>{(p) => <Input {...p} value={item.quantity} onChange={(e) => update(i, { quantity: e.target.value })} inputMode="decimal" />}</Field>}
+            {!project && !qtyHidden && <Field label="Unit" optional>{(p) => <Input {...p} value={item.unit} onChange={(e) => update(i, { unit: e.target.value })} maxLength={20} placeholder="hrs" />}</Field>}
+            <Field label={priceLabel} error={errors[`items.${i}.rate`]}>
               {(p) => <MoneyInput {...p} value={item.rate} onChange={(e) => update(i, { rate: e.target.value })} placeholder="0" />}
             </Field>
             {showDiscount && <Field label="Discount %" optional>{(p) => <Input {...p} value={item.discount_percent} onChange={(e) => update(i, { discount_percent: e.target.value })} inputMode="decimal" />}</Field>}

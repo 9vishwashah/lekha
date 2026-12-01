@@ -6,10 +6,12 @@ import { openToken } from "./tokens";
 import { type InvoiceCard, cardVersion } from "@/lib/invoices/card";
 import { isTokenShape } from "./shared";
 import { fetchAll } from "./queries";
-import { docFromRecord, type DocRecord, type PaymentSnapshot, type SellerSnapshot } from "@/lib/invoices/doc";
+import { docFromRecord, type DocRecord, type InvoiceLayout, type PaymentSnapshot, type SellerSnapshot } from "@/lib/invoices/doc";
 
 export interface InvoiceSettings extends SellerSnapshot {
   workspace_id: string;
+  /** The last letterhead used, offered again on new invoices. */
+  letterhead_path?: string | null;
   number_prefix: string;
   proforma_prefix: string;
   number_format: string;
@@ -77,6 +79,7 @@ export interface InvoiceRow {
   document_mode: DocumentMode;
   card_color: string | null;
   client_logo_path: string | null;
+  layout: InvoiceLayout | null;
   status: "draft" | "issued" | "cancelled";
   invoice_no: string | null;
   title: string | null;
@@ -307,6 +310,7 @@ export function recordOf(i: InvoiceRow, items: InvoiceItemRow[], seller: SellerS
     footer: i.footer,
     seller,
     payment,
+    layout: i.layout,
   };
 }
 

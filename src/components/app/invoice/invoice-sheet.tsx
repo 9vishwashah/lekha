@@ -34,7 +34,9 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
     : null;
   const other = [p.cash && "Cash accepted", p.cheque && `Cheques payable to ${p.bank?.holder ?? doc.seller.name}`, p.other, p.instructions].filter(Boolean);
   const panelLabel = { color: doc.brand };
-  const project = doc.template === "project";
+  // Your own letterhead: it is the page's header and footer, so Lekha draws only the middle.
+  const letterhead = doc.layout?.letterhead ?? null;
+  const project = !letterhead && doc.template === "project";
   const onAccent = onColor(doc.accent);
   const linkColor = project && doc.accent !== "#eac119" ? doc.accent : doc.brand;
   const label = (text: string) => (
@@ -46,8 +48,25 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
   );
 
   return (
-    <div className={`flex w-[794px] flex-col bg-white text-[#1d1d1b] ${body}`} style={{ minHeight: 1123, fontFamily: "var(--font-geist), Inter, sans-serif" }}>
-      {project ? (
+    <div
+      className={`flex w-[794px] flex-col bg-white text-[#1d1d1b] ${body}`}
+      style={{
+        minHeight: 1123,
+        fontFamily: "var(--font-geist), Inter, sans-serif",
+        ...(letterhead ? { backgroundImage: `url("${letterhead}")`, backgroundSize: "794px 1123px", backgroundRepeat: "repeat-y" } : {}),
+      }}
+    >
+      {letterhead ? (
+        <header className="flex items-end justify-between gap-6 px-[54px]" style={{ paddingTop: Math.round(doc.layout.top * 1123) }}>
+          <div className="text-[24px] font-semibold leading-none" style={{ color: doc.brand }}>
+            {doc.heading}
+          </div>
+          <div className="text-right text-[12px] text-[#5f5c52]">
+            <div>Invoice No.: <span className="font-semibold text-[#1d1d1b]">{doc.number ?? "assigned when issued"}</span></div>
+            <div>Date: <span className="font-semibold text-[#1d1d1b]">{formatDate(doc.date)}</span></div>
+          </div>
+        </header>
+      ) : project ? (
         <header className="px-[54px] pb-1">
           <div className="-mx-[54px] mb-5 h-5 w-[54%]" style={{ background: doc.brand }} />
           <div className="flex items-start justify-between gap-6">
@@ -137,10 +156,10 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         </header>
       )}
 
-      <div className="flex flex-1 flex-col gap-4 px-[54px] pb-6 pt-4">
-        {style.header === "plain" && !project && <div className="h-[2px] w-full" style={{ background: doc.template === "minimal" ? "#ddd9d0" : doc.brand }} />}
+      <div className="flex flex-1 flex-col gap-4 px-[54px] pb-6 pt-4" style={letterhead ? { paddingBottom: Math.round(doc.layout.bottom * 1123) } : undefined}>
+        {(style.header === "plain" || letterhead) && !project && <div className="h-[2px] w-full" style={{ background: doc.template === "minimal" ? "#ddd9d0" : doc.brand }} />}
         {project && label(doc.type === "project" ? "Deliverables" : "Details")}
-        {style.header === "band" && (doc.seller.address || doc.seller.gstin) && (
+        {style.header === "band" && !letterhead && (doc.seller.address || doc.seller.gstin) && (
           <div className="text-[11px] text-[#5f5c52]">{[doc.seller.address, doc.seller.gstin && `GSTIN ${doc.seller.gstin}`].filter(Boolean).join("  ·  ")}</div>
         )}
 
@@ -324,9 +343,11 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
           </section>
         )}
 
-        <footer className="mt-auto flex justify-between border-t border-[#e3e0d9] pt-2 text-[10px] text-[#5f5c52]">
-          <span>{doc.footer || contact}</span>
-        </footer>
+        {!letterhead && (
+          <footer className="mt-auto flex justify-between border-t border-[#e3e0d9] pt-2 text-[10px] text-[#5f5c52]">
+            <span>{doc.footer || contact}</span>
+          </footer>
+        )}
       </div>
       {project && <div className="ml-auto h-5 w-[66%]" style={{ background: doc.accent }} />}
     </div>

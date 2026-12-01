@@ -22,7 +22,7 @@
     "exceljs": "^4.4.0",
     "lucide-react": "^1.63.0",
     "motion": "^14.7.1",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.4.149",
     "qrcode": "^1.5.4",
@@ -44,7 +44,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.5"

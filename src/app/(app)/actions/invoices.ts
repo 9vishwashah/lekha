@@ -75,13 +75,14 @@ const IMAGE_TYPES = new Set(["image/png", "image/jpeg"]);
 export async function uploadBrandImage(form: FormData): Promise<ActionResult<{ path: string }>> {
   const ctx = await getWorkspace();
   const file = form.get("file");
-  const field = z.enum(["logo_path", "signature_path", "stamp_path", "qr", "client"]).safeParse(form.get("field"));
+  const field = z.enum(["logo_path", "signature_path", "stamp_path", "qr", "client", "letterhead"]).safeParse(form.get("field"));
   if (!field.success || !(file instanceof File) || !IMAGE_TYPES.has(file.type)) return { ok: false, error: "Choose a PNG or JPG image" };
   if (file.size > 900 * 1024) return { ok: false, error: "That image is too large. Try a smaller one." };
   const path = `${ctx.workspace.id}/${newToken().slice(0, 24)}.${file.type === "image/png" ? "png" : "jpg"}`;
   const up = await ctx.db.storage.from("invoice-brand").upload(path, file, { contentType: file.type, cacheControl: "31536000" });
   if (up.error) return { ok: false, error: "The image could not be uploaded. Try again." };
-  if (field.data !== "qr" && field.data !== "client") {
+  // Form-owned files (QR, client logo, letterhead) only hand back their path for the form they belong to.
+  if (field.data !== "qr" && field.data !== "client" && field.data !== "letterhead") {
     const { error } = await ctx.db.rpc("set_invoice_brand_image", { p_workspace: ctx.workspace.id, p_field: field.data, p_path: path });
     if (error) return fail(error);
     revalidatePath("/invoices", "layout");
@@ -216,6 +217,14 @@ const draftSchema = z.object({
   show_payment_history: z.boolean().optional(),
   items: z.array(itemSchema).max(200),
   look: z.object({ document_mode: z.enum(["lekha", "uploaded", "both"]).optional(), client_logo_path: z.string().max(200).optional() }).optional(),
+  layout: z
+    .object({
+      letterhead: z.string().max(200).nullable().optional(),
+      top: z.number().min(0).max(45).optional(),
+      bottom: z.number().min(0).max(35).optional(),
+      columns: z.record(z.string(), z.object({ label: z.string().trim().max(30).optional(), hidden: z.boolean().optional() })).optional(),
+    })
+    .optional(),
 });
 
 export type DraftInput = z.input<typeof draftSchema>;
@@ -224,12 +233,16 @@ export async function saveDraft(input: DraftInput): Promise<ActionResult<{ id: s
   const ctx = await getWorkspace();
   const parsed = draftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, fieldErrors: issues(parsed.error) };
-  const { look, ...draft } = parsed.data;
+  const { look, layout, ...draft } = parsed.data;
   const { data, error } = await ctx.db.rpc("save_invoice", { p: { ...draft, workspace_id: ctx.workspace.id } });
   if (error) return fail(error);
   if (look) {
     const styled = await ctx.db.rpc("set_invoice_look", { p_id: data, p: look });
     if (styled.error) return fail(styled.error);
+  }
+  if (layout) {
+    const laid = await ctx.db.rpc("set_invoice_layout", { p_id: data, p: layout });
+    if (laid.error) return fail(laid.error);
   }
   refresh(data as string);
   return { ok: true, data: { id: data as string }, message: "Draft saved" };
@@ -243,13 +256,17 @@ export async function editIssuedInvoice(input: DraftInput): Promise<ActionResult
   const ctx = await getWorkspace();
   const parsed = draftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, fieldErrors: issues(parsed.error) };
-  const { look, ...draft } = parsed.data;
+  const { look, layout, ...draft } = parsed.data;
   if (!draft.id) return { ok: false, error: "Invoice not found" };
   const { data, error } = await ctx.db.rpc("edit_issued_invoice", { p: { ...draft, workspace_id: ctx.workspace.id } });
   if (error) return fail(error);
   if (look) {
     const styled = await ctx.db.rpc("set_invoice_look", { p_id: data, p: look });
     if (styled.error) return fail(styled.error);
+  }
+  if (layout) {
+    const laid = await ctx.db.rpc("set_invoice_layout", { p_id: data, p: layout });
+    if (laid.error) return fail(laid.error);
   }
   refresh(data as string);
   revalidatePath("/ledgers", "layout");

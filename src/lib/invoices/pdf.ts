@@ -94,11 +94,12 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   pdf.setProducer("Lekha");
   pdf.setCreator("Lekha");
 
-  const [logo, signature, stamp, fixedQr] = await Promise.all([
+  const [logo, signature, stamp, fixedQr, letterhead] = await Promise.all([
     loadImage(pdf, inv.seller.logo),
     loadImage(pdf, inv.seller.signature),
     loadImage(pdf, inv.seller.stamp),
     loadImage(pdf, inv.payment.upi?.qrImage ?? null),
+    loadImage(pdf, inv.layout?.letterhead ?? null),
   ]);
 
   const style = TEMPLATE_STYLE[inv.template];
@@ -106,15 +107,24 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   const onBrand = hex(onColor(inv.brand));
   const accent = hex(inv.accent);
   const onAccent = hex(onColor(inv.accent));
-  const project = inv.template === "project";
+  // Your own letterhead: drawn full-page behind every page; Lekha writes only between its header
+  // and footer space, and draws no header or footer of its own.
+  const project = !letterhead && inv.template === "project";
   const wash = hex(tint(inv.brand));
   const body = style.dense ? 8.5 : 9.5;
   const leading = body * 1.38;
   const usable = W - M * 2;
   const footerSpace = 46;
+  const top = letterhead ? H - Math.max(inv.layout.top * H, M) : H - M;
+  // Lowest point content may reach: above the letterhead's footer (with room for a page number).
+  const floor = letterhead ? Math.max(inv.layout.bottom * H, 20) + 16 : M + footerSpace;
+  const background = (pg: PDFPage) => {
+    if (letterhead) pg.drawImage(letterhead, { x: 0, y: 0, width: W, height: H });
+  };
 
   let page: PDFPage = pdf.addPage([W, H]);
-  let y = H - M;
+  background(page);
+  let y = top;
 
   const text = (s: string, x: number, yy: number, size = body, font = regular, color = INK, p = page) => p.drawText(s, { x, y: yy, size, font, color });
   const right = (s: string, xr: number, yy: number, size = body, font = regular, color = INK) => text(s, xr - font.widthOfTextAtSize(s, size), yy, size, font, color);
@@ -137,10 +147,11 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   };
   const newPage = () => {
     page = pdf.addPage([W, H]);
-    y = H - M;
+    background(page);
+    y = top;
   };
   const ensure = (h: number) => {
-    if (y - h < M + footerSpace) {
+    if (y - h < floor) {
       newPage();
       return true;
     }
@@ -166,7 +177,15 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
     return logo.width * s;
   };
 
-  if (project) {
+  if (letterhead) {
+    // The letterhead carries your name and contact details; only the invoice's own facts here.
+    text(inv.heading, M, y - 20, inv.heading.length > 10 ? 16 : 20, bold, brand);
+    right(`Invoice No.: ${inv.number ?? "assigned when issued"}`, W - M, y - 9, 9, regular, MUTED);
+    right(`Date: ${formatDate(inv.date)}`, W - M, y - 22, 9, regular, MUTED);
+    y -= 34;
+    page.drawRectangle({ x: M, y: y - 2, width: usable, height: inv.template === "minimal" ? 0.6 : 1.6, color: inv.template === "minimal" ? RULE : brand });
+    y -= 16;
+  } else if (project) {
     // Branded letterhead: logo, a rule, then the contact block; a line with diamond ends below.
     page.drawRectangle({ x: 0, y: H - 16, width: W * 0.54, height: 16, color: brand });
     const top = H - 34;
@@ -590,6 +609,14 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   const pages = pdf.getPages();
   const contact = inv.footer || [inv.seller.phone, inv.seller.email].filter(Boolean).join(" · ");
   pages.forEach((pg, i) => {
+    if (letterhead) {
+      // Your letterhead has its own footer: only a page number, and only when there is more than one.
+      if (pages.length > 1) {
+        const label = `Page ${i + 1} of ${pages.length}`;
+        pg.drawText(label, { x: W - M - regular.widthOfTextAtSize(label, 7.5), y: floor - 12, size: 7.5, font: regular, color: MUTED });
+      }
+      return;
+    }
     if (project) {
       pg.drawRectangle({ x: W * 0.34, y: 0, width: W * 0.66, height: 14, color: accent });
       if (i > 0) pg.drawRectangle({ x: 0, y: H - 16, width: W * 0.54, height: 16, color: brand });

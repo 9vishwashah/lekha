@@ -74,6 +74,7 @@ export function blankDraft(type: string, s: InvoiceSettings, profiles: PaymentPr
     show_digital_qr: s.show_digital_qr,
     allow_payment_claims: s.allow_payment_claims,
     show_payment_history: s.show_payment_history,
+    layout: {},
   };
 }
 
@@ -133,6 +134,7 @@ export function draftFromRow(i: InvoiceRow, items: InvoiceItemRow[]): EditorStat
     show_digital_qr: i.show_digital_qr,
     allow_payment_claims: i.allow_payment_claims,
     show_payment_history: i.show_payment_history,
+    layout: i.layout ?? {},
   };
 }
 
