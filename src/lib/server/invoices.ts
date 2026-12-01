@@ -144,6 +144,8 @@ export type InvoiceItemRow = DocRecord["items"][number];
 
 export interface PaymentRow {
   id: string;
+  /** Given when the payment is saved, e.g. RCPT/2026-27/001. */
+  receipt_no: string | null;
   amount: string;
   paid_on: string;
   mode: string | null;
@@ -346,7 +348,7 @@ export interface PublicInvoice extends Omit<DocRecord, "totals" | "client"> {
   totals: DocRecord["totals"] & { balance: string | number; tax_total: string | number };
   show_digital_qr: boolean;
   allow_payment_claims: boolean;
-  payments: { paid_on: string; amount: string | number; mode: string | null }[];
+  payments: { paid_on: string; amount: string | number; mode: string | null; receipt_no?: string | null }[];
   pending_claims: number;
   files: { n: number; role: string; file_name: string; mime_type: string; size_bytes: number; page_count: number | null }[];
 }

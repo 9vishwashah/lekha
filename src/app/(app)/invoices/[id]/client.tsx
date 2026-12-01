@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Bell, CircleDollarSign, CopyPlus, FileUp, Link2, Mail, MessageCircle, MoreHorizontal, Pencil, XCircle } from "lucide-react";
 import { emailInvoice } from "@/app/(app)/actions/email";
+import { ReceiptSheet, type ReceiptContext, type ReceiptPayment } from "./receipt";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/bits";
 import { Checkbox, Field, Input, MoneyInput, Select, Textarea } from "@/components/ui/field";
@@ -126,6 +127,7 @@ export function InvoiceActions({
   autoOpen?: string;
 }) {
   const { pending, run, router } = useRun();
+  const [receipt, setReceipt] = useState<ReceiptPayment | null>(null);
   const [sheet, setSheet] = useState<"pay" | "remind" | "cancel" | "amend" | "email" | null>(autoOpen === "pay" || autoOpen === "remind" || autoOpen === "cancel" ? autoOpen : null);
   const close = () => setSheet(null);
   const share = url ? invoiceShareMessage({ clientName: v.clientName, business: v.business, invoiceNo: v.no, total: toPaise(v.total), dueDate: v.due, url, proforma: v.proforma }) : "";
@@ -247,8 +249,17 @@ export function InvoiceActions({
         </Menu>
       </div>
 
-      {sheet === "pay" && <PaymentSheet v={v} today={today} onClose={close} />}
+      {sheet === "pay" && <PaymentSheet v={v} today={today} onClose={close} onRecorded={setReceipt} />}
       {sheet === "email" && <EmailInvoiceSheet v={v} onClose={close} />}
+      {receipt && (
+        <ReceiptSheet
+          invoiceId={v.id}
+          payment={receipt}
+          fresh
+          ctx={{ url, invoiceNo: v.no, clientName: v.clientName, phone: v.phone, email: v.email, business: v.business }}
+          onClose={() => setReceipt(null)}
+        />
+      )}
       {sheet === "remind" && url && <ReminderSheet v={v} url={url} today={today} suggested={suggested} lastReminder={lastReminder} onClose={close} />}
       {sheet === "amend" && <AmendSheet v={v} onClose={close} />}
       {sheet === "cancel" && <CancelSheet v={v} pending={pending} run={run} onClose={close} />}
@@ -256,7 +267,7 @@ export function InvoiceActions({
   );
 }
 
-function PaymentSheet({ v, today, onClose }: { v: InvoiceInfo; today: string; onClose: () => void }) {
+function PaymentSheet({ v, today, onClose, onRecorded }: { v: InvoiceInfo; today: string; onClose: () => void; onRecorded?: (p: ReceiptPayment) => void }) {
   const { pending, run } = useRun();
   const balance = BigInt(v.balance);
   const [amount, setAmount] = useState(toDecimal(balance).replace(/\.00$/, ""));
@@ -289,7 +300,13 @@ function PaymentSheet({ v, today, onClose }: { v: InvoiceInfo; today: string; on
           size="lg"
           className="w-full"
           disabled={pending || paise <= 0n || (over && !excess)}
-          onClick={() => run(() => recordPayment(v.id, { amount, paid_on: date, mode: mode as "upi", reference, notes, allow_excess: excess, idempotency_key: key, wallet_ledger_id: wallet.value, tds_deducted: tds }), onClose)}
+          onClick={() =>
+            run(async () => {
+              const res = await recordPayment(v.id, { amount, paid_on: date, mode: mode as "upi", reference, notes, allow_excess: excess, idempotency_key: key, wallet_ledger_id: wallet.value, tds_deducted: tds });
+              if (res.ok && res.data?.receipt_no) onRecorded?.({ ...res.data, receipt_no: res.data.receipt_no });
+              return res;
+            }, onClose)
+          }
         >
           {pending ? "Saving…" : tdsPaise > 0n ? `Record ${formatINR(paise)} + ${formatINR(tdsPaise)} TDS` : `Record ${formatINR(paise)}`}
         </Button>
@@ -448,9 +465,10 @@ function CancelSheet({ v, pending, run, onClose }: { v: InvoiceInfo; pending: bo
   );
 }
 
-export function PaymentHistory({ invoiceId, payments, canWrite }: { invoiceId: string; payments: PaymentRow[]; canWrite: boolean }) {
+export function PaymentHistory({ invoiceId, payments, canWrite, receiptCtx }: { invoiceId: string; payments: PaymentRow[]; canWrite: boolean; receiptCtx: ReceiptContext }) {
   const { pending, run } = useRun();
   const [target, setTarget] = useState<PaymentRow | null>(null);
+  const [showing, setShowing] = useState<PaymentRow | null>(null);
   const [reason, setReason] = useState("");
   const [kind, setKind] = useState<"correction" | "refund">("correction");
   if (payments.length === 0) return <p className="rounded-[24px] bg-surface p-5 text-ink-2 ring-1 ring-inset ring-line/70">No payments recorded yet.</p>;
@@ -461,6 +479,7 @@ export function PaymentHistory({ invoiceId, payments, canWrite }: { invoiceId: s
           <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
             <div className="min-w-0 flex-1">
               <div className="text-[15px] font-medium">
+                {p.receipt_no && <span className="mr-1.5 font-mono text-[12px] text-ink-3">{p.receipt_no}</span>}
                 {formatDate(p.paid_on)}
                 {p.mode ? ` · ${paymentModeLabel(p.mode)}` : ""}
                 {Number(p.tds_deducted) > 0 ? ` · + ${formatINR(toPaise(p.tds_deducted))} TDS` : ""}
@@ -471,6 +490,11 @@ export function PaymentHistory({ invoiceId, payments, canWrite }: { invoiceId: s
               {p.status === "reversed" && <div className="text-[13px] text-out">{p.reversal_kind === "refund" ? "Refunded" : "Reversed"}: {p.reversal_reason}</div>}
             </div>
             <Money value={toPaise(p.amount)} className={p.status === "reversed" ? "font-semibold line-through opacity-50" : "font-semibold text-in"} />
+            {p.receipt_no && (
+              <Button size="sm" variant="secondary" onClick={() => setShowing(p)}>
+                Receipt
+              </Button>
+            )}
             {canWrite && p.status === "confirmed" && (
               <Button size="sm" variant="ghost" onClick={() => setTarget(p)}>
                 Reverse
@@ -492,6 +516,14 @@ export function PaymentHistory({ invoiceId, payments, canWrite }: { invoiceId: s
           </li>
         ))}
       </ul>
+      {showing?.receipt_no && (
+        <ReceiptSheet
+          invoiceId={invoiceId}
+          payment={{ id: showing.id, receipt_no: showing.receipt_no, amount: showing.amount, paid_on: showing.paid_on }}
+          ctx={receiptCtx}
+          onClose={() => setShowing(null)}
+        />
+      )}
       {target && (
         <Sheet open onClose={() => setTarget(null)} title="Reverse this payment?" description={`${formatINR(toPaise(target.amount))} on ${formatDate(target.paid_on)}. The record stays, and a contra entry goes to the ledger.`}>
           <div className="flex flex-col gap-4 pb-2">

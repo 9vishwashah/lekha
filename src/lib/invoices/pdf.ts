@@ -1,9 +1,11 @@
 import "server-only";
-import { PDFDocument, type PDFFont, type PDFImage, type PDFPage, degrees, rgb, type RGB } from "pdf-lib";
+import { LineCapStyle, PDFDocument, type PDFFont, type PDFImage, type PDFPage, degrees, rgb, type RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { formatINR } from "@/lib/domain/money";
+import { type Paise, formatINR } from "@/lib/domain/money";
+import { amountInWords } from "@/lib/domain/invoice";
+import { paymentModeLabel } from "@/lib/types";
 import { formatDate, formatDateLong } from "@/lib/domain/dates";
 import { TEMPLATE_STYLE, cellText, docColumns, metaRows, onColor, tint, totalRows, type InvoiceDoc } from "./doc";
 import { qrRuns } from "./qr";
@@ -82,7 +84,27 @@ async function loadImage(doc: PDFDocument, url: string | null): Promise<PDFImage
   return null;
 }
 
-export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
+/** A payment receipt is drawn in the invoice's own design: same header, colours and letterhead. */
+export interface ReceiptInfo {
+  number: string;
+  date: string;
+  amount: Paise;
+  tds: Paise;
+  mode: string | null;
+  reference: string | null;
+  invoiceNo: string | null;
+  invoiceDate: string;
+  invoiceTotal: Paise;
+  receivedToDate: Paise;
+  balanceAfter: Paise;
+  reversed: boolean;
+}
+
+export async function receiptPdf(inv: InvoiceDoc, receipt: ReceiptInfo): Promise<Uint8Array> {
+  return invoicePdf({ ...inv, heading: "PAYMENT RECEIPT", number: receipt.number, date: receipt.date }, receipt);
+}
+
+export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const f = await fonts();
@@ -109,7 +131,7 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   const onAccent = hex(onColor(inv.accent));
   // Your own letterhead: drawn full-page behind every page; Lekha writes only between its header
   // and footer space, and draws no header or footer of its own.
-  const project = !letterhead && inv.template === "project";
+  const project = !letterhead && !receipt && inv.template === "project";
   const wash = hex(tint(inv.brand));
   const body = style.dense ? 8.5 : 9.5;
   const leading = body * 1.38;
@@ -180,7 +202,7 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   if (letterhead) {
     // The letterhead carries your name and contact details; only the invoice's own facts here.
     text(inv.heading, M, y - 20, inv.heading.length > 10 ? 16 : 20, bold, brand);
-    right(`Invoice No.: ${inv.number ?? "assigned when issued"}`, W - M, y - 9, 9, regular, MUTED);
+    right(`${receipt ? "Receipt No." : "Invoice No."}: ${inv.number ?? "assigned when issued"}`, W - M, y - 9, 9, regular, MUTED);
     right(`Date: ${formatDate(inv.date)}`, W - M, y - 22, 9, regular, MUTED);
     y -= 34;
     page.drawRectangle({ x: M, y: y - 2, width: usable, height: inv.template === "minimal" ? 0.6 : 1.6, color: inv.template === "minimal" ? RULE : brand });
@@ -294,7 +316,7 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
       right(inv.heading, W - M, startY - 22, inv.heading.length > 10 ? 18 : 24, bold, brand);
       let my = startY - 38;
       if (inv.number) {
-        right(`Invoice No.: ${inv.number}`, W - M, my, 9, regular, MUTED);
+        right(`${receipt ? "Receipt No." : "Invoice No."}: ${inv.number}`, W - M, my, 9, regular, MUTED);
         my -= 12;
       }
       right(`Date: ${formatDate(inv.date)}`, W - M, my, 9, regular, MUTED);
@@ -317,7 +339,12 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
   if (!project) {
     const billLines = [inv.client.business && inv.client.business !== inv.client.name ? inv.client.business : null, inv.client.contact ? `Attn: ${inv.client.contact}` : null, inv.client.address, [inv.client.state, inv.client.country !== "India" ? inv.client.country : null].filter(Boolean).join(", ") || null, inv.client.gstin ? `GSTIN: ${inv.client.gstin}` : null].filter(Boolean) as string[];
     // Number and date already sit in the header.
-    const facts = metaRows(inv).filter((r) => r.label !== "Invoice No." && r.label !== "Date");
+    const facts = receipt
+      ? [
+          { label: "Against invoice", value: receipt.invoiceNo ?? "—" },
+          { label: "Invoice date", value: formatDate(receipt.invoiceDate) },
+        ]
+      : metaRows(inv).filter((r) => r.label !== "Invoice No." && r.label !== "Date");
     const billW = facts.length ? usable * 0.58 : usable;
     const billText = billLines.flatMap((l) => wrapText(l, regular, body, billW - (style.panel ? 24 : 0)));
     const billH = 18 + 15 + billText.length * leading + (style.panel ? 16 : 0);
@@ -326,7 +353,7 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
     if (style.panel) page.drawRectangle({ x: M, y: y - blockH, width: usable, height: blockH, color: PANEL });
     const pad = style.panel ? 12 : 0;
     let by = y - pad;
-    text("BILL TO", M + pad, by - 8, 7.5, bold, brand);
+    text(receipt ? "RECEIVED FROM" : "BILL TO", M + pad, by - 8, 7.5, bold, brand);
     by -= 16;
     text(inv.client.name, M + pad, by - 10.5, 11, bold);
     by -= 16;
@@ -349,6 +376,68 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
     }
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Receipt: a tick, thank you, the amount and the payment's details
+  // -------------------------------------------------------------------------------------------
+  if (receipt) {
+    const GREEN = rgb(0.122, 0.42, 0.373);
+    const center = (str: string, size: number, font: PDFFont, color: RGB) => text(str, (W - font.widthOfTextAtSize(str, size)) / 2, y - size, size, font, color);
+    ensure(230);
+    const r = 24;
+    const cyc = y - r;
+    page.drawCircle({ x: W / 2, y: cyc, size: r, color: receipt.reversed ? MUTED : GREEN });
+    if (receipt.reversed) {
+      page.drawLine({ start: { x: W / 2 - 11, y: cyc + 11 }, end: { x: W / 2 + 11, y: cyc - 11 }, thickness: 5, color: WHITE, lineCap: LineCapStyle.Round });
+      page.drawLine({ start: { x: W / 2 - 11, y: cyc - 11 }, end: { x: W / 2 + 11, y: cyc + 11 }, thickness: 5, color: WHITE, lineCap: LineCapStyle.Round });
+    } else {
+      page.drawLine({ start: { x: W / 2 - 13, y: cyc + 1 }, end: { x: W / 2 - 4, y: cyc - 9 }, thickness: 5, color: WHITE, lineCap: LineCapStyle.Round });
+      page.drawLine({ start: { x: W / 2 - 4, y: cyc - 9 }, end: { x: W / 2 + 14, y: cyc + 11 }, thickness: 5, color: WHITE, lineCap: LineCapStyle.Round });
+    }
+    y = cyc - r - 12;
+    center(receipt.reversed ? "Payment reversed" : "Thank you!", 20, bold, INK);
+    y -= 26;
+    center(receipt.reversed ? "This receipt is no longer valid." : "We have received your payment.", 10, regular, MUTED);
+    y -= 20;
+    center(formatINR(receipt.amount), 26, bold, receipt.reversed ? MUTED : brand);
+    y -= 34;
+    for (const l of wrapText(amountInWords(receipt.amount), regular, 8.5, usable - 80)) {
+      center(l, 8.5, regular, MUTED);
+      y -= 12;
+    }
+    y -= 8;
+
+    const rows: [string, string][] = [
+      ["Receipt no.", receipt.number],
+      ["Payment date", formatDate(receipt.date)],
+      ...(receipt.mode ? [["Payment mode", paymentModeLabel(receipt.mode)] as [string, string]] : []),
+      ...(receipt.reference ? [["Reference / UTR", receipt.reference] as [string, string]] : []),
+      ...(receipt.tds > 0n
+        ? ([
+            ["TDS deducted", formatINR(receipt.tds)],
+            ["Total settled", formatINR(receipt.amount + receipt.tds)],
+          ] as [string, string][])
+        : []),
+      ["Against invoice", receipt.invoiceNo ?? "—"],
+      ["Invoice total", formatINR(receipt.invoiceTotal)],
+      ["Received to date", formatINR(receipt.receivedToDate)],
+      ["Balance due", receipt.balanceAfter > 0n ? formatINR(receipt.balanceAfter) : "Nil · paid in full"],
+    ];
+    const rowH = 18;
+    const boxH = rows.length * rowH + 14;
+    ensure(boxH);
+    page.drawRectangle({ x: M, y: y - boxH, width: usable, height: boxH, color: PANEL });
+    let ry = y - 7;
+    rows.forEach(([label, value], i) => {
+      text(label, M + 16, ry - 12, 9, regular, MUTED);
+      const strong = label === "Balance due" || label === "Receipt no.";
+      right(value, W - M - 16, ry - 12, 9, strong ? bold : regular, label === "Balance due" && receipt.balanceAfter === 0n ? GREEN : INK);
+      if (i < rows.length - 1) page.drawRectangle({ x: M + 16, y: ry - rowH, width: usable - 32, height: 0.5, color: RULE });
+      ry -= rowH;
+    });
+    y -= boxH + 12;
+  }
+
+  if (!receipt) {
   // -------------------------------------------------------------------------------------------
   // Table
   // -------------------------------------------------------------------------------------------
@@ -575,6 +664,8 @@ export async function invoicePdf(inv: InvoiceDoc): Promise<Uint8Array> {
     const top = y;
     blocks.forEach((b, i) => qrBlock(i === 0 ? M : M + half + 12, half, top, b.code, b.title, b.lines));
     y = top - 88 - 12;
+  }
+
   }
 
   // -------------------------------------------------------------------------------------------

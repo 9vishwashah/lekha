@@ -149,7 +149,12 @@ export default async function InvoiceDetail(props: PageProps<"/invoices/[id]">) 
       {i.status !== "draft" && (
         <section className="flex flex-col gap-3">
           <SectionTitle>Payment history</SectionTitle>
-          <PaymentHistory invoiceId={id} payments={payments} canWrite={ctx.canWrite} />
+          <PaymentHistory
+            invoiceId={id}
+            payments={payments}
+            canWrite={ctx.canWrite}
+            receiptCtx={{ url, invoiceNo: i.invoice_no ?? "", clientName: i.client_contact || i.client_name || "there", phone: i.client_phone, email: i.client_email ?? null, business: doc.seller.name }}
+          />
         </section>
       )}
 

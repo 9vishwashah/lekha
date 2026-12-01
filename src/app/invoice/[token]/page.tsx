@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- business logos are small public images */
 import type { Metadata } from "next";
-import { Eye, Mail, MessageCircle, Phone } from "lucide-react";
+import { Check, Download, Eye, Mail, MessageCircle, Phone } from "lucide-react";
 import { allow, clientKey } from "@/lib/server/rate-limit";
 import { loadInvoiceCard, loadPublicInvoice, publicDoc } from "@/lib/server/invoices";
 import { STATUS_LABEL, type InvoiceStatus, invoiceTypeLabel } from "@/lib/domain/invoice";
@@ -102,10 +102,18 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             {doc.title && <h1 className="display mt-1 text-2xl font-bold">{doc.title}</h1>}
           </div>
         </div>
-        <div className="mt-8 text-[15px] font-semibold">{paid ? "Paid in full" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
+        {paid && (
+          <div className="mt-6 flex items-center gap-3">
+            <span className="inline-flex size-12 items-center justify-center rounded-full" style={{ background: on, color: card }}>
+              <Check className="size-7" strokeWidth={3} />
+            </span>
+            <span className="display text-2xl font-extrabold">Thank you!</span>
+          </div>
+        )}
+        <div className={paid ? "mt-4 text-[15px] font-semibold" : "mt-8 text-[15px] font-semibold"}>{paid ? "Paid in full" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
         <div className="num display text-[3.2rem] font-extrabold leading-none sm:text-7xl">{formatINR(paid ? doc.grand : doc.balance)}</div>
         <div className="mt-2 text-[14px] opacity-80">
-          {paid ? "Thank you" : doc.due ? `${status === "overdue" ? "Was due" : "Due"} ${formatDate(doc.due)}` : `Dated ${formatDate(doc.date)}`}
+          {paid ? "Your receipts are below" : doc.due ? `${status === "overdue" ? "Was due" : "Due"} ${formatDate(doc.due)}` : `Dated ${formatDate(doc.date)}`}
         </div>
         <dl className="mt-6 grid grid-cols-3 gap-3 border-t pt-4 text-[13px]" style={{ borderColor: `${on}33` }}>
           <div>
@@ -268,12 +276,23 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
         <Section title="Payments received">
           <ul className="divide-y divide-line">
             {invoice.payments.map((x, i) => (
-              <li key={i} className="flex justify-between gap-3 py-2.5 text-[15px]">
-                <span>
+              <li key={i} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[15px]">
+                <span className="min-w-0">
                   {formatDate(x.paid_on)}
                   {x.mode && <span className="text-ink-3"> · {paymentModeLabel(x.mode)}</span>}
+                  {x.receipt_no && <span className="block font-mono text-[12px] text-ink-3">{x.receipt_no}</span>}
                 </span>
-                <span className="num font-semibold text-in">{formatINR(toPaise(x.amount))}</span>
+                <span className="flex items-center gap-2">
+                  <span className="num font-semibold text-in">{formatINR(toPaise(x.amount))}</span>
+                  {x.receipt_no && (
+                    <a
+                      href={`/api/invoice/${token}/receipt?no=${encodeURIComponent(x.receipt_no)}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-sunken px-3 text-[13px] font-medium"
+                    >
+                      <Download className="size-3.5" /> Receipt
+                    </a>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

@@ -401,7 +401,7 @@ const paymentSchema = z.object({
   tds_deducted: z.string().trim().regex(/^(\d{1,12}(\.\d{1,2})?)?$/, "Enter the TDS like 10000").optional(),
 });
 
-export async function recordPayment(id: string, input: z.input<typeof paymentSchema>): Promise<ActionResult> {
+export async function recordPayment(id: string, input: z.input<typeof paymentSchema>): Promise<ActionResult<{ id: string; receipt_no: string | null; amount: string; paid_on: string }>> {
   await requireUser();
   const parsed = paymentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, fieldErrors: issues(parsed.error) };
@@ -413,7 +413,13 @@ export async function recordPayment(id: string, input: z.input<typeof paymentSch
   revalidatePath("/books");
   revalidatePath("/dashboard");
   revalidatePath("/contractors", "layout");
-  return { ok: true, message: (data as { duplicate: boolean }).duplicate ? "Already recorded" : "Payment recorded" };
+  const recorded = data as { id: string; duplicate: boolean };
+  const { data: row } = await db.from("invoice_payments").select("id, receipt_no, amount, paid_on").eq("id", recorded.id).maybeSingle();
+  return {
+    ok: true,
+    message: recorded.duplicate ? "Already recorded" : "Payment recorded",
+    data: row ? { id: row.id as string, receipt_no: row.receipt_no as string | null, amount: String(row.amount), paid_on: row.paid_on as string } : undefined,
+  };
 }
 
 /** Removes a payment and everything it wrote (its cash and TDS entries); the invoice reopens. */

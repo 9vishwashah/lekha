@@ -123,4 +123,38 @@ export function invoiceEmail(p: { business: string; sender: string; clientName: 
   return { subject: `${label} ${p.invoiceNo} from ${p.business} · ${rupees(p.balance)}`, html, text };
 }
 
+/** 6. A payment receipt: thank you, the amount, where the invoice stands, and the receipt PDF. */
+export function receiptEmail(p: {
+  business: string;
+  sender: string;
+  clientName: string;
+  receiptNo: string;
+  invoiceNo: string | null;
+  amount: Paise;
+  paidOn: string;
+  balanceAfter: Paise;
+  url: string | null;
+}): Email {
+  const { html, text } = renderEmail({
+    preheader: `Thank you. ${rupees(p.amount)} received${p.invoiceNo ? ` against invoice ${p.invoiceNo}` : ""}.`,
+    from: `from ${p.business}`,
+    tone: "tea",
+    kicker: `✓ Payment received · ${p.business}`,
+    amount: rupees(p.amount),
+    headline: "Thank you!",
+    paragraphs: [
+      `Hi ${first(p.clientName)},`,
+      `We have received your payment of ${rupees(p.amount)} on ${formatDateShort(p.paidOn)}. Your receipt is attached below for your records.`,
+    ],
+    rows: [
+      { label: "Receipt no.", value: p.receiptNo },
+      ...(p.invoiceNo ? [{ label: "Against invoice", value: p.invoiceNo }] : []),
+      { label: "Balance due", value: p.balanceAfter > 0n ? rupees(p.balanceAfter) : "Nil · paid in full", tone: p.balanceAfter > 0n ? undefined : ("in" as const) },
+    ],
+    button: p.url ? { label: "Download receipt", url: p.url } : undefined,
+    footer: `Sent by ${p.sender} from ${p.business} using Lekha. Reply to this email to reach them directly.`,
+  });
+  return { subject: `Payment received: ${rupees(p.amount)} · Receipt ${p.receiptNo} from ${p.business}`, html, text };
+}
+
 export const paise = (v: string | number) => toPaise(String(v));

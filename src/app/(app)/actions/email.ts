@@ -8,7 +8,9 @@ import { type ActionResult, fail } from "@/lib/server/errors";
 import { invoiceLink } from "@/lib/server/invoices";
 import { getShareUrl } from "./ledgers";
 import { emailConfigured, isEmail, sendEmail } from "@/lib/email/send";
-import { invoiceEmail, paymentReminderEmail } from "@/lib/email/templates";
+import { invoiceEmail, paymentReminderEmail, receiptEmail } from "@/lib/email/templates";
+import { receiptFor } from "@/lib/invoices/receipt";
+import { appUrl } from "@/lib/env";
 import { toPaise } from "@/lib/domain/money";
 
 const uuid = z.string().uuid();
@@ -130,4 +132,41 @@ export async function emailInvoice(invoiceId: string, to?: string): Promise<Acti
   await ctx.db.rpc("mark_invoice_shared", { p_invoice: id });
   revalidatePath(`/invoices/${id}`);
   return { ok: true, message: `Invoice emailed to ${address}` };
+}
+
+/** "Email receipt": the thank-you receipt for one payment, with a link to its PDF. */
+export async function emailReceipt(invoiceId: string, paymentId: string, to?: string): Promise<ActionResult> {
+  const ctx = await getWorkspace();
+  if (!emailConfigured()) return { ok: false, error: "Email is not set up yet. Add RESEND_API_KEY and EMAIL_FROM on the server." };
+  const id = uuid.parse(invoiceId);
+  const pid = uuid.parse(paymentId);
+  const [{ data: i }, { data: payments }] = await Promise.all([
+    ctx.db.from("invoices").select("id, invoice_no, invoice_date, grand_total, client_name, client_contact, client_email, seller_snapshot").eq("id", id).maybeSingle(),
+    ctx.db.from("invoice_payments").select("id, receipt_no, paid_on, amount, tds_deducted, mode, reference, status, created_at").eq("invoice_id", id),
+  ]);
+  const payment = (payments ?? []).find((p) => p.id === pid);
+  if (!i || !payment?.receipt_no) return { ok: false, error: "Receipt not found" };
+  if (payment.status !== "confirmed") return { ok: false, error: "This payment was reversed, so its receipt is no longer valid." };
+  const address = (to?.trim() || i.client_email) as string | null;
+  if (!isEmail(address)) return { ok: false, error: "Add the client's email address" };
+  const link = await invoiceLink(ctx.db, id);
+  const token = link ? new URL(link).pathname.split("/")[2] : null;
+  const url = token ? `${appUrl()}/api/invoice/${token}/receipt?no=${encodeURIComponent(payment.receipt_no)}` : null;
+  const r = receiptFor(payment, payments ?? [], i);
+  const me = await senderIdentity();
+  const business = (i.seller_snapshot as { business_name?: string } | null)?.business_name || ctx.workspace.name;
+  const email = receiptEmail({
+    business,
+    sender: me.name,
+    clientName: (i.client_contact as string | null) || (i.client_name as string),
+    receiptNo: payment.receipt_no,
+    invoiceNo: i.invoice_no as string | null,
+    amount: r.amount,
+    paidOn: payment.paid_on,
+    balanceAfter: r.balanceAfter,
+    url,
+  });
+  const sent = await sendEmail(address, email, { replyTo: me.email, fromName: business, tag: "receipt", idempotencyKey: `receipt:${pid}:${address}` });
+  if (!sent.ok) return { ok: false, error: sent.error };
+  return { ok: true, message: `Receipt emailed to ${address}` };
 }
