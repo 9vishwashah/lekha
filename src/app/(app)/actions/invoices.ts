@@ -273,6 +273,18 @@ export async function editIssuedInvoice(input: DraftInput): Promise<ActionResult
   return { ok: true, data: { id: data as string }, message: "Invoice updated" };
 }
 
+/** Saves the colour read from the client's logo (the client page's banner). */
+export async function setInvoiceLogoColor(id: string, color: string | null): Promise<ActionResult> {
+  await requireUser();
+  const db = await userDb();
+  const parsed = z.string().regex(/^#[0-9a-f]{6}$/i).nullable().safeParse(color);
+  if (!parsed.success) return { ok: false, error: "Not a colour" };
+  const { error } = await db.rpc("set_invoice_logo_color", { p_id: uuid.parse(id), p_color: parsed.data });
+  if (error) return fail(error);
+  refresh(id);
+  return { ok: true };
+}
+
 export async function deleteDraft(id: string): Promise<ActionResult> {
   await requireUser();
   const db = await userDb();

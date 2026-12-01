@@ -85,7 +85,11 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 overflow-x-clip px-4 pb-12 pt-[max(1rem,env(safe-area-inset-top))]">
       <ViewBeacon token={token} />
       <header className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-[15px] font-semibold">{doc.seller.name}</span>
+        {doc.seller.logo ? (
+          <img src={doc.seller.logo} alt={doc.seller.name} className="h-11 max-w-[160px] object-contain object-left sm:h-12" />
+        ) : (
+          <span className="min-w-0 truncate text-[15px] font-semibold">{doc.seller.name}</span>
+        )}
         <span className="shrink-0 rounded-full bg-sunken px-3 py-1.5 text-[13px] font-medium">{proforma ? "Proforma" : STATUS_LABEL[status]}</span>
       </header>
 
@@ -97,7 +101,6 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             </div>
             {doc.title && <h1 className="display mt-1 text-2xl font-bold">{doc.title}</h1>}
           </div>
-          {doc.seller.logo && <img src={doc.seller.logo} alt={doc.seller.name} className="h-14 max-w-[112px] shrink-0 rounded-2xl bg-white object-contain p-1.5 sm:h-16 sm:max-w-[140px]" />}
         </div>
         <div className="mt-8 text-[15px] font-semibold">{paid ? "Paid in full" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
         <div className="num display text-[3.2rem] font-extrabold leading-none sm:text-7xl">{formatINR(paid ? doc.grand : doc.balance)}</div>
@@ -140,14 +143,14 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
       )}
 
       <Section title="Billed to">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-center gap-4">
+          {clientLogo && <img src={clientLogo} alt="" className="size-20 shrink-0 rounded-2xl bg-white object-contain p-2 ring-1 ring-inset ring-line sm:size-24" />}
           <div className="min-w-0">
-            <div className="text-lg font-semibold">{doc.client.name}</div>
+            <div className="text-xl font-semibold">{doc.client.name}</div>
             <div className="whitespace-pre-line text-[15px] text-ink-2">
               {[doc.client.business !== doc.client.name ? doc.client.business : null, doc.client.address, doc.client.gstin && `GSTIN ${doc.client.gstin}`].filter(Boolean).join("\n")}
             </div>
           </div>
-          {clientLogo && <img src={clientLogo} alt="" className="h-12 max-w-[96px] shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-inset ring-line" />}
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-[14px]">
           <div>
@@ -174,6 +177,49 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
           )}
         </dl>
       </Section>
+
+      {supporting.length > 0 && (
+        <Section title="Attachments">
+          <div className="grid gap-2">
+            {supporting.map((f) => (
+              <DownloadButton key={f.n} href={`/api/invoice/${token}/file/${f.n}`} label={f.file_name} />
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {!documentOnly && (
+      <Section title={doc.type === "project" ? "Deliverables" : doc.type === "custom" ? "Details" : invoiceTypeLabel(doc.type)}>
+        <ul className="divide-y divide-line">
+          {doc.items.map((i) => (
+            <li key={i.n} className="flex items-start justify-between gap-4 py-3 first:pt-0">
+              <div className="min-w-0">
+                <div className="font-semibold">{i.name}</div>
+                {i.url && <div className="break-all text-[13px] text-ink-2">{i.url}</div>}
+                {i.description && <p className="mt-0.5 whitespace-pre-line text-[14px] text-ink-2">{i.description}</p>}
+                <div className="mt-0.5 text-[13px] text-ink-3">
+                  {[i.quantity !== "1" || i.unit ? `${i.quantity}${i.unit ? ` ${i.unit}` : ""} × ${formatINR(i.rate)}` : null, i.hsn && `HSN/SAC ${i.hsn}`, doc.gst && `GST ${i.taxRate}%`].filter(Boolean).join(" · ")}
+                </div>
+              </div>
+              <div className="num shrink-0 font-semibold">{formatINR(i.amount)}</div>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-2 flex flex-col gap-1 border-t border-line pt-3 text-[15px]">
+          {totalRows(doc).map((r) => (
+            <div key={r.label} className="flex justify-between">
+              <dt className="text-ink-2">{r.label}</dt>
+              <dd className="num">{r.value}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between text-lg font-bold">
+            <dt>Total</dt>
+            <dd className="num">{formatINR(doc.grand)}</dd>
+          </div>
+        </dl>
+        <p className="mt-1 text-[13px] text-ink-3">{doc.words}</p>
+      </Section>
+      )}
 
       {!paid && hasDetails && (
         <Section title="How to pay">
@@ -218,39 +264,6 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
         </Section>
       )}
 
-      {!documentOnly && (
-      <Section title={doc.type === "project" ? "Deliverables" : doc.type === "custom" ? "Details" : invoiceTypeLabel(doc.type)}>
-        <ul className="divide-y divide-line">
-          {doc.items.map((i) => (
-            <li key={i.n} className="flex items-start justify-between gap-4 py-3 first:pt-0">
-              <div className="min-w-0">
-                <div className="font-semibold">{i.name}</div>
-                {i.url && <div className="break-all text-[13px] text-ink-2">{i.url}</div>}
-                {i.description && <p className="mt-0.5 whitespace-pre-line text-[14px] text-ink-2">{i.description}</p>}
-                <div className="mt-0.5 text-[13px] text-ink-3">
-                  {[i.quantity !== "1" || i.unit ? `${i.quantity}${i.unit ? ` ${i.unit}` : ""} × ${formatINR(i.rate)}` : null, i.hsn && `HSN/SAC ${i.hsn}`, doc.gst && `GST ${i.taxRate}%`].filter(Boolean).join(" · ")}
-                </div>
-              </div>
-              <div className="num shrink-0 font-semibold">{formatINR(i.amount)}</div>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-2 flex flex-col gap-1 border-t border-line pt-3 text-[15px]">
-          {totalRows(doc).map((r) => (
-            <div key={r.label} className="flex justify-between">
-              <dt className="text-ink-2">{r.label}</dt>
-              <dd className="num">{r.value}</dd>
-            </div>
-          ))}
-          <div className="flex justify-between text-lg font-bold">
-            <dt>Total</dt>
-            <dd className="num">{formatINR(doc.grand)}</dd>
-          </div>
-        </dl>
-        <p className="mt-1 text-[13px] text-ink-3">{doc.words}</p>
-      </Section>
-      )}
-
       {invoice.payments.length > 0 && (
         <Section title="Payments received">
           <ul className="divide-y divide-line">
@@ -264,16 +277,6 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
               </li>
             ))}
           </ul>
-        </Section>
-      )}
-
-      {supporting.length > 0 && (
-        <Section title="Attachments">
-          <div className="grid gap-2">
-            {supporting.map((f) => (
-              <DownloadButton key={f.n} href={`/api/invoice/${token}/file/${f.n}`} label={f.file_name} />
-            ))}
-          </div>
         </Section>
       )}
 

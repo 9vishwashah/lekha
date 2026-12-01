@@ -79,6 +79,8 @@ export interface InvoiceRow {
   document_mode: DocumentMode;
   card_color: string | null;
   client_logo_path: string | null;
+  /** Main colour of the client's logo: the client page's banner unless a colour was chosen. */
+  client_logo_color: string | null;
   layout: InvoiceLayout | null;
   status: "draft" | "issued" | "cancelled";
   invoice_no: string | null;

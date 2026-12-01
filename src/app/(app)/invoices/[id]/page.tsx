@@ -4,7 +4,8 @@ import { ArrowLeft, Pencil } from "lucide-react";
 import { getWorkspace } from "@/lib/server/context";
 import { getInvoice, getInvoiceSettings, invoiceLink, listPaymentProfiles, recordOf } from "@/lib/server/invoices";
 import { isUuid } from "@/lib/server/queries";
-import { docFromRecord, type PaymentSnapshot } from "@/lib/invoices/doc";
+import { brandUrl, docFromRecord, type PaymentSnapshot } from "@/lib/invoices/doc";
+import { LogoColorSync } from "./logo-color-sync";
 import { previewPayment } from "@/lib/invoices/editor";
 import { STATUS_LABEL, STATUS_TONE, balanceOf, invoiceStatus, invoiceTypeLabel, reminderStageFor } from "@/lib/domain/invoice";
 import { formatINR, toPaise } from "@/lib/domain/money";
@@ -159,6 +160,7 @@ export default async function InvoiceDetail(props: PageProps<"/invoices/[id]">) 
         </section>
       )}
 
+      {ctx.canWrite && i.client_logo_path && !i.client_logo_color && <LogoColorSync invoiceId={id} logoUrl={brandUrl(i.client_logo_path)} />}
       {ctx.canWrite && i.status !== "cancelled" && (
         <section className="flex flex-col gap-3">
           <SectionTitle>Client page</SectionTitle>
@@ -169,7 +171,7 @@ export default async function InvoiceDetail(props: PageProps<"/invoices/[id]">) 
             mode={i.document_mode}
             hasDocument={attachments.length > 0}
             color={i.card_color}
-            fallback={settings.card_color ?? seller.brand_color ?? "#1d1d1b"}
+            fallback={i.client_logo_color ?? settings.card_color ?? seller.brand_color ?? "#1d1d1b"}
             logo={i.client_logo_path}
             profiles={profiles}
             config={i.payment_config}
