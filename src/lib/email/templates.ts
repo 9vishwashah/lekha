@@ -34,6 +34,30 @@ export function paymentReminderEmail(p: { business: string; sender: string; clie
   return { subject: `Reminder: ${amount} pending to ${p.business}`, html, text };
 }
 
+/**
+ * 1b. The other way round: you owe the client, and let them know where it stands. Same button
+ * on their page; it just tells them the amount they are owed, with their statement link.
+ */
+export function balanceOwedEmail(p: { business: string; sender: string; clientName: string; balance: Paise; note?: string | null; statementUrl?: string | null }): Email {
+  const amount = rupees(p.balance);
+  const { html, text } = renderEmail({
+    preheader: `${p.sender} owes you ${amount}.`,
+    from: `from ${p.business}`,
+    tone: "tea",
+    kicker: `Balance update from ${p.business}`,
+    amount,
+    headline: `${p.sender} owes you`,
+    paragraphs: [
+      `Hi ${first(p.clientName)},`,
+      `Just so you know where things stand: ${p.sender} owes you ${amount} on your account with ${p.business}. Every entry is in your statement.`,
+    ],
+    note: p.note?.trim() ? { title: `Message from ${p.sender}`, text: p.note.trim() } : undefined,
+    button: p.statementUrl ? { label: "View your statement", url: p.statementUrl } : undefined,
+    footer: `Sent by ${p.sender} from ${p.business} using Lekha. Reply to this email to reach them directly.`,
+  });
+  return { subject: `${p.sender} owes you ${amount}`, html, text };
+}
+
 /** 2. New activity: what other people added with you since the last email. */
 export function activityDigestEmail(p: { name: string | null; items: NotificationRow[]; appUrl: string }): Email {
   const n = p.items.length;

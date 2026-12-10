@@ -8,7 +8,7 @@ import { type ActionResult, fail } from "@/lib/server/errors";
 import { invoiceLink } from "@/lib/server/invoices";
 import { getShareUrl } from "./ledgers";
 import { emailConfigured, isEmail, sendEmail } from "@/lib/email/send";
-import { invoiceEmail, paymentReminderEmail, receiptEmail } from "@/lib/email/templates";
+import { balanceOwedEmail, invoiceEmail, paymentReminderEmail, receiptEmail } from "@/lib/email/templates";
 import { receiptFor } from "@/lib/invoices/receipt";
 import { appUrl } from "@/lib/env";
 import { toPaise } from "@/lib/domain/money";
@@ -25,7 +25,10 @@ async function businessName(db: Awaited<ReturnType<typeof userDb>>, workspaceId:
   return (data?.business_name as string | null) || fallback;
 }
 
-/** "Send reminder" on a client's page: emails them what they owe, with their statement link. */
+/**
+ * "Send reminder" on a client's page, with their statement link. They owe you: a payment reminder.
+ * You owe them: a balance update saying what you owe. All square: nothing to send.
+ */
 export async function sendClientReminder(contractorId: string, note?: string, newEmail?: string): Promise<ActionResult> {
   const ctx = await getWorkspace();
   if (!emailConfigured()) return { ok: false, error: "Email is not set up yet. Add RESEND_API_KEY and EMAIL_FROM on the server." };
@@ -54,7 +57,7 @@ export async function sendClientReminder(contractorId: string, note?: string, ne
   const { data: bal, error: balError } = await ctx.db.rpc("client_balance", { p_contractor: id });
   if (balError) return fail(balError);
   const balance = toPaise(String(bal ?? 0));
-  if (balance <= 0n) return { ok: false, error: `Nothing is pending from ${c.name}.` };
+  if (balance === 0n) return { ok: false, error: `You and ${c.name} are all square. Nothing to send.` };
   const limited = await ctx.db.rpc("note_client_reminder", { p_contractor: id, p_email: typed });
   if (limited.error) return fail(limited.error);
 
@@ -71,11 +74,14 @@ export async function sendClientReminder(contractorId: string, note?: string, ne
     if (statementUrl) break;
   }
   const [me, business] = await Promise.all([senderIdentity(), businessName(ctx.db, ctx.workspace.id, ctx.workspace.name)]);
-  const email = paymentReminderEmail({ business, sender: me.name, clientName: c.name, balance, note: message, statementUrl });
-  const sent = await sendEmail(to, email, { replyTo: me.email, fromName: business, tag: "payment_reminder" });
+  const theyOwe = balance > 0n;
+  const params = { business, sender: me.name, clientName: c.name, balance, note: message, statementUrl };
+  const email = theyOwe ? paymentReminderEmail(params) : balanceOwedEmail(params);
+  const sent = await sendEmail(to, email, { replyTo: me.email, fromName: business, tag: theyOwe ? "payment_reminder" : "balance_update" });
   if (!sent.ok) return { ok: false, error: sent.error };
   revalidatePath(`/contractors/${id}`);
-  return { ok: true, message: viaLekha ? `Reminder emailed to ${c.name}'s Lekha email` : `Reminder emailed to ${to}` };
+  const what = theyOwe ? "Reminder" : "Balance update";
+  return { ok: true, message: viaLekha ? `${what} emailed to ${c.name}'s Lekha email` : `${what} emailed to ${to}` };
 }
 
 /** Monthly statement email for one client, on or off. */

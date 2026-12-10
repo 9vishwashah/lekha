@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invoiceEmail, monthlyStatementEmail, monthlySummaryEmail, paymentReminderEmail } from "@/lib/email/templates";
+import { balanceOwedEmail, invoiceEmail, monthlyStatementEmail, monthlySummaryEmail, paymentReminderEmail } from "@/lib/email/templates";
 
 describe("email templates", () => {
   it("payment reminder: amount in rupees, the message, the statement button and a plain-text part", () => {
@@ -9,6 +9,15 @@ describe("email templates", () => {
     expect(e.html).toContain("https://lekha.test/s/abc");
     expect(e.text).toContain("Hi Ramesh,");
     expect(e.text).toContain("By Friday please");
+  });
+
+  it("balance update when you owe them: tells them what they are owed, as a positive amount", () => {
+    const e = balanceOwedEmail({ business: "Vishwa", sender: "Vishwa Shah", clientName: "Suraj Saini", balance: -203305n, note: "Sending Friday", statementUrl: "https://lekha.test/s/xyz" });
+    expect(e.subject).toBe("Vishwa Shah owes you ₹2,033.05");
+    expect(e.html).toContain("https://lekha.test/s/xyz");
+    expect(e.text).toContain("Hi Suraj,");
+    expect(e.text).toContain("Sending Friday");
+    expect(e.text).not.toContain("−");
   });
 
   it("escapes names and messages so they can't inject HTML", () => {
