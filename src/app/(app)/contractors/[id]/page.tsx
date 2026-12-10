@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Mail, MapPin, Phone, Plus } from "lucide-react";
+import { ArrowLeft, Link2, Mail, MapPin, Phone, Plus } from "lucide-react";
 import { getMyProfile, getWorkspace } from "@/lib/server/context";
 import { avatarUrl } from "@/lib/avatar";
-import { getPersonalLedger, isUuid, listContractors, listLedgers, walletsOf } from "@/lib/server/queries";
+import { getPersonalLedger, isUuid, listContractors } from "@/lib/server/queries";
 import { listInvoices } from "@/lib/server/invoices";
 import { advancesWithPositions, ledgerBalances } from "@/lib/server/workspace-data";
 import { externalNet, loadSharedAccountRows, peoplePositions } from "@/lib/server/people";
@@ -22,7 +22,7 @@ import { Avatar, Badge, Card, SectionTitle } from "@/components/ui/bits";
 import { LinkButton } from "@/components/ui/button";
 import { WalletCard } from "@/components/app/wallet-card";
 import { ContractorActions } from "./actions";
-import { ConnectCard } from "./connect";
+import { ConnectCard, UnlinkButton } from "./connect";
 import { AdoptAccount, ClientMoneyButtons } from "./money";
 import { whatsappNumber } from "@/lib/server/share-card";
 import { loadPeople } from "@/lib/server/profiles";
@@ -33,7 +33,7 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
   if (!isUuid(id)) notFound();
   const today = todayISO();
   // One parallel round; this client comes from the same list the merge picker needs.
-  const [balances, advances, all, recent, taxIds, sharedRows, allLedgers, invoices] = await Promise.all([
+  const [balances, advances, all, recent, taxIds, sharedRows, invoices] = await Promise.all([
     ledgerBalances(ctx.db, ctx.workspace.id),
     advancesWithPositions(ctx.db, ctx.workspace.id, today),
     listContractors(ctx.db, ctx.workspace.id),
@@ -46,7 +46,6 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
       .limit(10),
     ctx.canWrite ? ctx.db.rpc("contractor_tax_ids", { p_contractor: id }) : Promise.resolve({ data: null }),
     loadSharedAccountRows(ctx.db),
-    listLedgers(ctx.db, ctx.workspace.id),
     listInvoices(ctx.db, ctx.workspace.id),
   ]);
   const c = all.find((x) => x.id === id);
@@ -169,7 +168,6 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
   const counted = activity.filter((a) => !a.void && directIds.has(a.key));
   const youGot = sum(ledgers.map((e) => e.statement?.totals.moneyIn ?? 0n)) + sum(counted.filter((a) => a.amount < 0n).map((a) => -a.amount));
   const youGave = sum(ledgers.map((e) => e.statement?.totals.moneyOut ?? 0n)) + sum(counted.filter((a) => a.amount > 0n).map((a) => a.amount));
-  const cashLedgers = walletsOf(allLedgers);
   // Your books plus what they recorded with you in their own Lekha: one figure.
   const together = overall + theirs;
 
@@ -186,6 +184,11 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
             <h1 className="display text-[2.4rem] font-extrabold sm:text-6xl">{c.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-ink-2">
               {c.business_name && <span>{c.business_name}</span>}
+              {c.linked_user_id && (
+                <Badge tone="in">
+                  <Link2 className="size-3.5" /> Linked{account?.username ? ` · @${account.username}` : ""}
+                </Badge>
+              )}
               {!c.is_active && <Badge>Inactive</Badge>}
               {c.merged_into && <Badge>Merged into another contractor</Badge>}
             </div>
@@ -201,7 +204,7 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
       </header>
 
       <div className="flex flex-wrap items-center gap-2">
-        {ctx.canWrite && c.is_active && <ClientMoneyButtons client={{ id: c.id, name: c.name }} cashLedgers={cashLedgers} today={today} />}
+        {ctx.canWrite && c.is_active && <ClientMoneyButtons client={{ id: c.id, name: c.name }} />}
         {ctx.canWrite && c.is_active && (
           <ClientEmail
             client={{ id: c.id, name: c.name, email: c.email, linked: Boolean(c.linked_user_id) }}
@@ -219,11 +222,7 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
             canMerge={ctx.isAdmin}
           />
         )}
-        {ctx.canWrite && (
-          <LinkButton href={`/ledgers/new?type=personal&people=${c.id}`} variant="secondary">
-            <Plus className="size-4" /> Group account
-          </LinkButton>
-        )}
+        {ctx.canWrite && c.is_active && c.linked_user_id && <UnlinkButton contractor={{ id: c.id, name: c.name }} />}
       </div>
 
       {addsUp.length > 1 && (

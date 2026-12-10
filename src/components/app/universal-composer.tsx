@@ -104,6 +104,7 @@ export function UniversalComposer({
   const [newCat, setNewCat] = useState("");
   const [shares, setShares] = useState<{ you: bigint; people: { name: string; amount: bigint }[] } | null>(null);
   const [splitting, setSplitting] = useState(Boolean(withClient));
+  const [theyPaid, setTheyPaid] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onShares = useCallback((s: typeof shares) => setShares(s), []);
 
@@ -117,7 +118,9 @@ export function UniversalComposer({
   const walletName = (id: string) => wallets.find((w) => w.id === id)?.name ?? "a wallet";
   const catName = cats.find((c) => c.id === category)?.name ?? "Expense";
   const theirInvoices = invoices.filter((i) => i.contractor_id === person);
-  const needsWallet = tab === "paid" || tab === "received";
+  // A split expense someone else paid: none of your money moved, you owe them your share.
+  const owedToThem = sub === "expense" && splitting && theyPaid;
+  const needsWallet = (tab === "paid" || tab === "received") && !owedToThem;
   const yours = tryPaise(yourShare || amount);
 
   // What will be written, as double entry.
@@ -128,6 +131,15 @@ export function UniversalComposer({
     const w = walletName(wallet);
     switch (sub) {
       case "expense":
+        if (owedToThem && shares) {
+          const payer = shares.people[0]?.name ?? "them";
+          return shares.you > 0n
+            ? [
+                { side: "Dr", account: `${catName} (your share)`, note: shares.you === A ? "Cost in Profit & Loss" : `Your share of ${formatINR(A)}`, amount: shares.you },
+                { side: "Cr", account: payer, note: "They paid; you owe them", amount: shares.you },
+              ]
+            : [];
+        }
         if (splitting && shares) {
           return [
             ...(shares.you > 0n ? [{ side: "Dr" as const, account: `${catName} (your share)`, note: "Cost in Profit & Loss", amount: shares.you }] : []),
@@ -184,12 +196,12 @@ export function UniversalComposer({
     }
     // nameOf and walletName read props only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, sub, splitting, shares, catName, person, person2, wallet, toWallet, invoice, yours, tds]);
+  }, [value, sub, splitting, owedToThem, shares, catName, person, person2, wallet, toWallet, invoice, yours, tds]);
 
   const debit = lines.filter((l) => l.side === "Dr").reduce((t, l) => t + l.amount, 0n);
   const credit = lines.filter((l) => l.side === "Cr").reduce((t, l) => t + l.amount, 0n);
   const profitEffect = sub === "income" || sub === "bill" ? (value ?? 0n) : sub === "expense" ? -(splitting && shares ? shares.you : (value ?? 0n)) : sub === "paidForMe" ? -(lines[0]?.amount ?? 0n) : 0n;
-  const walletEffect = sub === "expense" || sub === "person" ? -(value ?? 0n) : sub === "debtor" || sub === "borrowed" || sub === "income" ? (value ?? 0n) : 0n;
+  const walletEffect = owedToThem ? 0n : sub === "expense" || sub === "person" ? -(value ?? 0n) : sub === "debtor" || sub === "borrowed" || sub === "income" ? (value ?? 0n) : 0n;
 
   const done = (res: { ok: boolean; error?: string; message?: string }) => {
     if (!res.ok) return setError(res.error ?? "Could not save");
@@ -215,7 +227,7 @@ export function UniversalComposer({
           fd.set("title", title || catName);
           fd.set("expense_date", date);
           fd.set("category_id", category);
-          fd.set("ledger_id", wallet);
+          fd.set("ledger_id", owedToThem ? "" : wallet);
           fd.set("idempotency_key", key);
           return done(await saveExpense(null, null, fd));
         }
@@ -382,7 +394,7 @@ export function UniversalComposer({
 
         {sub === "expense" && (
           <>
-            <SplitWith clients={clients} amount={amount} initial={withClient} onChange={(s) => setSplitting(s.splitting)} fixedPayer onShares={onShares} />
+            <SplitWith clients={clients} amount={amount} initial={withClient} onChange={(s) => (setSplitting(s.splitting), setTheyPaid(s.theyPaid))} onShares={onShares} />
             <Link href={withClient ? `/expenses/new?with=${withClient}` : "/expenses/new"} className="min-h-11 text-sm font-medium text-ink-2 underline underline-offset-4">
               Need GST, vendor or a bill number? Use the full expense form
             </Link>

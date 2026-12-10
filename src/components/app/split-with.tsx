@@ -1,76 +1,75 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import { ClientPicker, type ClientOption } from "@/components/app/client-picker";
 import { Avatar } from "@/components/ui/bits";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
-import { computeShares, type SplitMethod } from "@/lib/domain/split";
+import { computeShares } from "@/lib/domain/split";
 import { formatINR, MoneyError, tryPaise } from "@/lib/domain/money";
 import { cn } from "@/lib/cn";
 
 const ME = "me";
-const METHODS: { value: SplitMethod; label: string }[] = [
-  { value: "equal", label: "Equally" },
-  { value: "exact", label: "Exact" },
-  { value: "percent", label: "%" },
-  { value: "shares", label: "Shares" },
-];
+
+/**
+ * Who the bill was for. Always split equally between the people it was for:
+ *   all   everyone, you included
+ *   them  only the other people (you paid on their behalf)
+ *   me    only you (one other person paid it for you)
+ */
+type ForWhom = "all" | "them" | "me";
 
 /**
  * "With whom" on an expense. Empty, it stays out of the way and the expense is simply yours.
- * With people chosen, each person's part lands on their client page; no ledger is created by hand.
- * The form posts the choices, and the server works out the amounts again before saving.
+ * With people chosen, it asks two plain questions, "Who paid?" and "Who was it for?", and
+ * shows in rupees what each answer means before you pick it. Each person's part lands on
+ * their client page; the server works out the amounts again before saving.
  */
 export function SplitWith({
   clients,
   amount,
   initial,
   onChange,
-  fixedPayer = false,
   onShares,
 }: {
   clients: ClientOption[];
   amount: string;
   initial?: string;
   onChange: (state: { splitting: boolean; theyPaid: boolean }) => void;
-  /** Money out of your own wallet: you paid, so "they paid" is not offered. */
-  fixedPayer?: boolean;
   /** The worked-out shares, for a live preview. */
   onShares?: (shares: { you: bigint; people: { name: string; amount: bigint }[] } | null) => void;
 }) {
   const [people, setPeople] = useState<string[]>(initial ? [initial] : []);
   const [picking, setPicking] = useState(false);
   const [added, setAdded] = useState<ClientOption[]>([]);
-  const [method, setMethod] = useState<SplitMethod>("equal");
-  const [inputs, setInputs] = useState<Record<string, string>>({});
-  const [includeMe, setIncludeMe] = useState(true);
   const [paidBy, setPaidBy] = useState<string>(ME);
+  const [forWhom, setForWhom] = useState<ForWhom>("all");
 
   const all = useMemo(() => [...clients, ...added], [clients, added]);
   const nameOf = (id: string) => all.find((c) => c.id === id)?.name ?? "Someone";
   const first = (id: string) => nameOf(id).split(" ")[0];
   const solo = people.length === 1;
   const payer = solo && paidBy === people[0] ? paidBy : ME;
-  const sharing = [...(includeMe ? [ME] : []), ...people];
+  const youPaid = payer === ME;
+  const them = solo ? first(people[0]) : "them";
+  const themAll = solo ? first(people[0]) : people.length === 2 ? `${first(people[0])} and ${first(people[1])}` : `the ${people.length} of them`;
 
   const total = tryPaise(amount);
-  const { shares, problem } = useMemo(() => {
-    if (!people.length || total === null || total <= 0n) return { shares: null, problem: null };
+
+  /** Equal shares for one answer to "Who was it for?". */
+  const sharesFor = (f: ForWhom): Map<string, bigint> | null => {
+    if (!people.length || total === null || total <= 0n) return null;
+    const ids = f === "all" ? [ME, ...people] : f === "them" ? people : [ME];
     try {
-      const list = computeShares(
-        total,
-        method,
-        sharing.map((id) => ({ participantId: id, input: method === "equal" ? undefined : inputs[id] || (method === "shares" ? "1" : "") })),
-      );
-      return { shares: new Map(list.map((s) => [s.participantId, s.amount])), problem: null };
+      return new Map(computeShares(total, "equal", ids.map((id) => ({ participantId: id }))).map((s) => [s.participantId, s.amount]));
     } catch (e) {
-      return { shares: null, problem: e instanceof MoneyError ? e.message : "Check the split" };
+      if (e instanceof MoneyError) return null;
+      throw e;
     }
-    // sharing is derived from people and includeMe
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [total, method, inputs, people, includeMe]);
+  };
+  // sharesFor reads total and people only
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shares = useMemo(() => sharesFor(forWhom), [total, people, forWhom]);
 
   useEffect(() => {
     onShares?.(shares ? { you: shares.get(ME) ?? 0n, people: people.map((id) => ({ name: nameOf(id), amount: shares.get(id) ?? 0n })) } : null);
@@ -82,35 +81,61 @@ export function SplitWith({
     setPeople(next);
     const stillPaid = next.length === 1 && paidBy === next[0];
     if (!stillPaid) setPaidBy(ME);
+    // "All for me" makes sense only when one other person paid.
+    if (!stillPaid && forWhom === "me") setForWhom("all");
     onChange({ splitting: next.length > 0, theyPaid: stillPaid });
   };
   const choosePayer = (id: string) => {
     setPaidBy(id);
+    // Paying only for yourself, or only for the person who paid, leaves no one owing anything.
+    if (id === ME && forWhom === "me") setForWhom("all");
+    if (id !== ME && forWhom === "them") setForWhom("all");
     onChange({ splitting: true, theyPaid: id !== ME });
   };
 
+  /** What an answer means, in one line of rupees. */
+  const outcome = (f: ForWhom) => {
+    const s = sharesFor(f);
+    if (!s) return null;
+    if (youPaid) {
+      const owed = people.reduce((t, id) => t + (s.get(id) ?? 0n), 0n);
+      return solo ? `${them} owes you ${formatINR(owed)}` : `They owe you ${formatINR(owed)} in all`;
+    }
+    return `You owe ${them} ${formatINR(s.get(ME) ?? 0n)}`;
+  };
+
+  const choices: { value: ForWhom; label: string; hint: string }[] = youPaid
+    ? [
+        { value: "all", label: "Split equally, me included", hint: `You shared it with ${themAll}. Only your part is your expense.` },
+        { value: "them", label: solo ? `All for ${them}` : "Only for them, not me", hint: `You paid on ${solo ? `${them}'s` : "their"} behalf. None of it is your expense.` },
+      ]
+    : [
+        { value: "all", label: "Split equally between us", hint: "You both shared it. You pay back your half." },
+        { value: "me", label: "All for me", hint: `${them} paid for something that was only yours. You pay back all of it.` },
+      ];
+
   const summary: { key: string; text: string }[] = [];
   if (shares) {
-    if (payer === ME) {
+    if (youPaid) {
       for (const id of people) {
         const a = shares.get(id) ?? 0n;
         if (a > 0n) summary.push({ key: id, text: `${first(id)} owes you ${formatINR(a)}` });
       }
     } else {
       const a = shares.get(ME) ?? 0n;
-      if (a > 0n) summary.push({ key: "you", text: `You owe ${first(payer)} ${formatINR(a)}` });
+      if (a > 0n) summary.push({ key: "you", text: `You owe ${them} ${formatINR(a)}` });
     }
     const mine = shares.get(ME) ?? 0n;
-    if (mine > 0n) summary.push({ key: "mine", text: `Your expense ${formatINR(mine)}` });
+    summary.push({ key: "mine", text: mine > 0n ? `Your expense ${formatINR(mine)}` : "None of it is your expense" });
   }
 
   const payload = people.length
     ? JSON.stringify({
-        people: people.map((id) => ({ contractor_id: id, input: inputs[id] })),
-        include_me: includeMe,
-        your_input: inputs[ME],
-        method,
-        paid_by: payer === ME ? null : payer,
+        people: people.map((id) => ({ contractor_id: id })),
+        include_me: forWhom !== "them",
+        method: "equal",
+        paid_by: youPaid ? null : payer,
+        payer_shares: youPaid || forWhom !== "me",
       })
     : "";
 
@@ -120,7 +145,7 @@ export function SplitWith({
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[15px] font-semibold">With whom</div>
-          <div className="text-[13px] text-ink-2">{people.length ? "Each share goes straight to their client page" : "Just you. Add people to split it."}</div>
+          <div className="text-[13px] text-ink-2">{people.length ? "Each person's part goes straight to their client page" : "Just you. Add someone if they shared this bill or paid it."}</div>
         </div>
         <Button variant={people.length ? "ghost" : "secondary"} size="sm" onClick={() => setPicking(!picking)}>
           {picking ? "Done" : <><Plus className="size-4" /> {people.length ? "Add" : "Split"}</>}
@@ -159,45 +184,69 @@ export function SplitWith({
 
       {people.length > 0 && (
         <>
-          {solo && !fixedPayer ? (
-            <Segmented
-              label="Who paid"
-              value={payer}
-              onChange={choosePayer}
-              options={[
-                { value: ME, label: "You paid" },
-                { value: people[0], label: `${first(people[0])} paid` },
-              ]}
-            />
-          ) : (
-            <p className="text-[13px] text-ink-2">
-              {fixedPayer ? "You paid from your wallet; each share is owed back to you." : "You paid. If someone else paid for a group, they are owed rather than you, so use a shared account for that."}
-            </p>
-          )}
-          <Segmented label="How to split" value={method} onChange={setMethod} options={METHODS} />
-          <ul className="flex flex-col divide-y divide-line rounded-2xl bg-white px-3 ring-1 ring-inset ring-line">
-            <Row
-              name="You"
-              on={includeMe}
-              onToggle={() => setIncludeMe(!includeMe)}
-              method={method}
-              value={inputs[ME] ?? ""}
-              onInput={(v) => setInputs({ ...inputs, [ME]: v })}
-              amount={shares?.get(ME) ?? null}
-            />
-            {people.map((id) => (
-              <Row
-                key={id}
-                name={nameOf(id)}
-                on
-                method={method}
-                value={inputs[id] ?? ""}
-                onInput={(v) => setInputs({ ...inputs, [id]: v })}
-                amount={shares?.get(id) ?? null}
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-semibold">1. Who paid the bill?</div>
+            {solo ? (
+              <Segmented
+                label="Who paid the bill"
+                value={payer}
+                onChange={choosePayer}
+                options={[
+                  { value: ME, label: "I paid" },
+                  { value: people[0], label: `${them} paid` },
+                ]}
               />
-            ))}
-          </ul>
-          {problem && <p className="text-[13px] font-medium text-out">{problem}</p>}
+            ) : (
+              <p className="text-[13px] text-ink-2">You paid. If one of them paid for the group, add only that person here, or use a shared account.</p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-semibold">2. Who was it for?</div>
+            <div role="radiogroup" aria-label="Who was it for" className="flex flex-col gap-2">
+              {choices.map((c) => {
+                const active = forWhom === c.value;
+                const result = outcome(c.value);
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setForWhom(c.value)}
+                    className={cn(
+                      "flex min-h-14 items-start gap-3 rounded-2xl p-3 text-left ring-inset transition-colors",
+                      active ? "bg-white ring-2 ring-ink" : "bg-white/60 ring-1 ring-line hover:bg-white",
+                    )}
+                  >
+                    <span className={cn("mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full ring-1 ring-inset", active ? "bg-ink text-surface ring-ink" : "ring-line")}>
+                      {active && <Check className="size-3.5" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{c.label}</span>
+                      <span className="block text-[13px] text-ink-2">{c.hint}</span>
+                      {result && <span className="num mt-1 block text-[13px] font-semibold">{result}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {shares && (
+            <ul aria-label="Each person's part" className="flex flex-col divide-y divide-line rounded-2xl bg-white px-3 ring-1 ring-inset ring-line">
+              {[ME, ...people].map((id) => {
+                const a = shares.get(id);
+                return (
+                  <li key={id} className="flex min-h-12 items-center gap-3 py-2">
+                    <span className={cn("min-w-0 flex-1 truncate font-medium", a === undefined && "text-ink-3")}>{id === ME ? "Your part" : `${nameOf(id)}'s part`}</span>
+                    <span className={cn("num shrink-0 text-right font-semibold", a === undefined && "font-normal text-ink-3")}>{a === undefined ? "Nothing" : formatINR(a)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
           {summary.length > 0 && (
             <ul className="flex flex-wrap gap-x-4 gap-y-1 rounded-2xl bg-ink px-4 py-3 text-sm font-medium text-surface">
               {summary.map((s) => (
@@ -208,47 +257,5 @@ export function SplitWith({
         </>
       )}
     </section>
-  );
-}
-
-function Row({
-  name,
-  on,
-  onToggle,
-  method,
-  value,
-  onInput,
-  amount,
-}: {
-  name: string;
-  on: boolean;
-  onToggle?: () => void;
-  method: SplitMethod;
-  value: string;
-  onInput: (v: string) => void;
-  amount: bigint | null;
-}) {
-  return (
-    <li className="flex min-h-14 items-center gap-3 py-2">
-      {onToggle ? (
-        <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
-          <input type="checkbox" checked={on} onChange={onToggle} className="size-5 accent-[var(--color-ink)]" />
-          <span className={cn("truncate font-medium", !on && "text-ink-3")}>{name}</span>
-        </label>
-      ) : (
-        <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-      )}
-      {on && method !== "equal" && (
-        <Input
-          aria-label={`${method === "exact" ? "Amount" : method === "percent" ? "Percent" : "Shares"} for ${name}`}
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onInput(e.target.value)}
-          placeholder={method === "exact" ? "₹0" : method === "percent" ? "%" : "1"}
-          className="w-24 text-right"
-        />
-      )}
-      <span className="num w-24 shrink-0 text-right font-semibold">{on ? (amount === null ? "—" : formatINR(amount)) : "Not sharing"}</span>
-    </li>
   );
 }

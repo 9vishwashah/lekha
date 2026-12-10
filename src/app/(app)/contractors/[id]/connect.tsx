@@ -35,36 +35,8 @@ export function ConnectCard({
   const [busy, start] = useTransition();
   const first = contractor.name.split(/\s+/)[0];
 
-  if (account) {
-    return (
-      <section className="flex flex-col gap-4 rounded-[var(--radius-card)] bg-tea p-5 text-seashell sm:flex-row sm:items-center sm:p-6">
-        <Avatar name={account.fullName} src={account.photo} tone="light" className="size-12" />
-        <div className="min-w-0 flex-1">
-          <p className="display text-xl font-bold">On Lekha{account.username ? ` as @${account.username}` : ""}</p>
-          <p className="mt-1 text-[14px] opacity-80">
-            Shared accounts with {first} show up in their Lekha automatically. They never see the rest of your books.
-          </p>
-        </div>
-        {canWrite && (
-          <Button
-            variant="light"
-            disabled={busy}
-            onClick={() => {
-              if (!window.confirm(`Unlink ${contractor.name}? They lose access to your shared accounts. Every entry stays.`)) return;
-              start(async () => {
-                const res = await unlinkClient(contractor.id);
-                if (!res.ok) return void toast.error(res.error);
-                toast.success(res.message ?? "Unlinked");
-                router.refresh();
-              });
-            }}
-          >
-            Unlink
-          </Button>
-        )}
-      </section>
-    );
-  }
+  // Linking is done once; after that the page shows a small "Linked" badge instead of this card.
+  if (account) return null;
 
   if (!canWrite) return null;
 
@@ -133,5 +105,28 @@ export function ConnectCard({
         <Send className="size-4" /> Invite {first} on Lekha
       </Button>
     </section>
+  );
+}
+
+/** Undo a link, kept out of the way in the client's action row. */
+export function UnlinkButton({ contractor }: { contractor: { id: string; name: string } }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      disabled={busy}
+      onClick={() => {
+        if (!window.confirm(`Unlink ${contractor.name}? They lose access to your shared accounts. Every entry stays.`)) return;
+        start(async () => {
+          const res = await unlinkClient(contractor.id);
+          if (!res.ok) return void toast.error(res.error);
+          toast.success(res.message ?? "Unlinked");
+          router.refresh();
+        });
+      }}
+    >
+      Unlink
+    </Button>
   );
 }

@@ -1,36 +1,27 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { adoptDirectLedger } from "@/app/(app)/actions/records";
-import { Button, LinkButton } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/sheet";
-import { ClientPaymentForm } from "@/components/app/client-payment";
-import type { WalletOption } from "@/components/app/wallet-select";
+import { LinkButton } from "@/components/ui/button";
 
-/** The two things you most often do on someone's page, with no ledger to pick first. */
-export function ClientMoneyButtons({
-  client,
-  cashLedgers,
-  today,
-}: {
-  client: { id: string; name: string };
-  cashLedgers: WalletOption[];
-  today: string;
-}) {
-  const [open, setOpen] = useState(false);
+/**
+ * The three things you do on someone's page: money you paid (an expense with them, or money to
+ * them), money you received from them, or a separate ledger with them. Each opens with them chosen.
+ */
+export function ClientMoneyButtons({ client }: { client: { id: string; name: string } }) {
   return (
     <>
-      <LinkButton href={`/entries/new?tab=paid&sub=expense&with=${client.id}`}>
-        <Plus className="size-4" /> Add expense
+      <LinkButton href={`/entries/new?tab=paid&with=${client.id}`}>
+        <ArrowUpRight className="size-4" /> Paid
       </LinkButton>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        Record payment
-      </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Record payment" description={client.name}>
-        {open && <ClientPaymentForm client={client} cashLedgers={cashLedgers} today={today} onDone={() => setOpen(false)} />}
-      </Sheet>
+      <LinkButton href={`/entries/new?tab=received&with=${client.id}`}>
+        <ArrowDownLeft className="size-4" /> Received
+      </LinkButton>
+      <LinkButton href={`/ledgers/new?contractor=${client.id}&people=${client.id}`} variant="secondary">
+        <Plus className="size-4" /> Create ledger
+      </LinkButton>
     </>
   );
 }

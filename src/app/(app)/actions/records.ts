@@ -132,6 +132,8 @@ const splitSchema = z.object({
   your_input: z.string().max(20).optional(),
   method: z.enum(["equal", "exact", "percent", "shares"]),
   paid_by: uuid.nullable(),
+  /** Only when they paid: false means the whole bill was yours, so you owe them all of it. */
+  payer_shares: z.boolean().optional(),
 });
 
 const ME = "me";
@@ -139,9 +141,10 @@ const ME = "me";
 /** The browser's preview is only a preview: amounts are worked out again here, in paise. */
 function buildSplit(raw: string, total: string) {
   const split = splitSchema.parse(JSON.parse(raw));
+  const payerOut = split.paid_by !== null && split.payer_shares === false;
   const shares = computeShares(toPaise(total), split.method, [
     ...(split.include_me ? [{ participantId: ME, input: split.your_input }] : []),
-    ...split.people.map((p) => ({ participantId: p.contractor_id, input: p.input })),
+    ...split.people.filter((p) => !(payerOut && p.contractor_id === split.paid_by)).map((p) => ({ participantId: p.contractor_id, input: p.input })),
   ]);
   const amountFor = (id: string) => toDecimal(shares.find((s) => s.participantId === id)?.amount ?? 0n);
   return {
