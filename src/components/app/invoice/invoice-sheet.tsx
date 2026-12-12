@@ -4,6 +4,7 @@ import { formatDate, formatDateLong } from "@/lib/domain/dates";
 import { docWords } from "@/lib/domain/invoice";
 import { TEMPLATE_STYLE, cellText, docColumns, factRows, onColor, tint, totalRows, type InvoiceDoc } from "@/lib/invoices/doc";
 import { qrPath } from "@/lib/invoices/qr";
+import { SheetPager } from "./sheet-pager";
 
 export function QrCode({ value, size = 96, className }: { value: string; size?: number; className?: string }) {
   const { size: n, d } = qrPath(value);
@@ -58,6 +59,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         ...(letterhead ? { backgroundImage: `url("${letterhead}")`, backgroundSize: "794px 1123px", backgroundRepeat: "repeat-y" } : {}),
       }}
     >
+      {letterhead && <SheetPager top={doc.layout.top} bottom={doc.layout.bottom} />}
       {letterhead ? (
         <header className="flex items-end justify-between gap-6 px-[54px]" style={{ paddingTop: Math.round(doc.layout.top * 1123) }}>
           <div className="text-[24px] font-semibold leading-none" style={{ color: doc.brand }}>
@@ -166,7 +168,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         )}
 
         {!project && (
-        <section className="flex justify-between gap-6" style={style.panel ? { background: PANEL, padding: 16 } : undefined}>
+        <section data-flow className="flex justify-between gap-6" style={style.panel ? { background: PANEL, padding: 16 } : undefined}>
           <div className="min-w-0 whitespace-pre-line">
             <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
               {words.billTo.toUpperCase()}
@@ -198,11 +200,11 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
 
         )}
 
-        {doc.title && !project && <h2 className="text-[15px] font-semibold">{doc.title}</h2>}
+        {doc.title && !project && <h2 data-flow className="text-[15px] font-semibold">{doc.title}</h2>}
 
         <table className="w-full table-fixed border-collapse">
           <thead>
-            <tr style={style.table === "solid" ? { background: doc.brand, color: on } : { borderTop: "1px solid #1d1d1b", color: "#5f5c52" }}>
+            <tr data-flow style={style.table === "solid" ? { background: doc.brand, color: on } : { borderTop: "1px solid #1d1d1b", color: "#5f5c52" }}>
               {cols.map((c) => (
                 <th key={c.key} style={{ width: `${(c.weight / weight) * 100}%`, textAlign: c.align }} className="px-2 py-2.5 text-[10px] font-semibold uppercase tracking-wide">
                   {c.label}
@@ -212,7 +214,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
           </thead>
           <tbody>
             {doc.items.map((item, idx) => (
-              <tr key={item.n} className={`align-top ${style.zebra ? "" : "border-b border-[#e3e0d9]"}`} style={style.zebra && idx % 2 ? { background: tint(doc.brand) } : undefined}>
+              <tr data-flow key={item.n} className={`align-top ${style.zebra ? "" : "border-b border-[#e3e0d9]"}`} style={style.zebra && idx % 2 ? { background: tint(doc.brand) } : undefined}>
                 {cols.map((c) => (
                   <td key={c.key} className="break-words px-2 py-2.5 leading-snug" style={{ textAlign: c.align, color: c.key === "n" ? doc.brand : undefined, fontWeight: c.key === "n" || c.key === "item" || c.key === "amount" ? 600 : 400 }}>
                     {cellText(item, c.key)}
@@ -226,7 +228,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
           </tbody>
         </table>
 
-        <section className="flex flex-col items-end gap-1">
+        <section data-flow className="flex flex-col items-end gap-1">
           {totals.map((r) => (
             <div key={r.label} className="flex w-[42%] justify-between px-2">
               <span className="text-[#5f5c52]">{r.label}</span>
@@ -245,13 +247,19 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             </div>
           )}
         </section>
-        <p className="text-[11px] text-[#5f5c52]">Amount in words: {doc.words}</p>
-        {doc.notes && <p className="whitespace-pre-line text-[12px] text-[#5f5c52]">{doc.notes}</p>}
+        <p data-flow className="text-[11px] text-[#5f5c52]">Amount in words: {doc.words}</p>
+        {doc.notes && (
+          <div className="text-[12px] text-[#5f5c52]">
+            {doc.notes.split("\n").map((line, i) => (
+              <p data-flow key={i} className="min-h-[1lh]">{line}</p>
+            ))}
+          </div>
+        )}
 
         {(bank || other.length > 0 || doc.terms) && (
-          <section className="grid grid-cols-2 gap-3">
+          <section className={`grid items-start gap-3 ${(bank || other.length > 0) && doc.terms ? "grid-cols-2" : "grid-cols-1"}`}>
             {(bank || other.length > 0) && (
-              <div className="p-3.5" style={{ background: PANEL }}>
+              <div data-flow className="p-3.5" style={{ background: PANEL }}>
                 <div className="mb-1.5 text-[10px] font-semibold tracking-wide" style={panelLabel}>
                   {bank ? "BANK DETAILS" : "PAYMENT"}
                 </div>
@@ -260,11 +268,16 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
               </div>
             )}
             {doc.terms && (
-              <div className="p-3.5" style={{ background: PANEL }}>
-                <div className="mb-1.5 text-[10px] font-semibold tracking-wide" style={panelLabel}>
+              // One block per line, each with the panel colour, so long terms can continue on the next page.
+              <div className="leading-snug">
+                <div data-flow className="px-3.5 pb-1.5 pt-3.5 text-[10px] font-semibold tracking-wide" style={{ ...panelLabel, background: PANEL }}>
                   TERMS &amp; CONDITIONS
                 </div>
-                <div className="whitespace-pre-line leading-snug">{doc.terms}</div>
+                {doc.terms.split("\n").map((line, i) => (
+                  <div data-flow key={i} className="min-h-[1lh] px-3.5 last:pb-3.5" style={{ background: PANEL }}>
+                    {line}
+                  </div>
+                ))}
               </div>
             )}
           </section>
@@ -272,7 +285,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
 
         {project && p.upi && label("Pay via UPI")}
         {project && p.upi ? (
-          <section className="flex items-center gap-6 rounded-xl border p-4" style={{ borderColor: doc.brand }}>
+          <section data-flow className="flex items-center gap-6 rounded-xl border p-4" style={{ borderColor: doc.brand }}>
             <div className="shrink-0">{p.upi.link ? <QrCode value={p.upi.link} size={130} /> : p.upi.qrImage ? <img src={p.upi.qrImage} alt="" className="size-[130px] object-contain" /> : null}</div>
             <div className="min-w-0 flex-1">
               <div className="text-[9px] font-bold tracking-[0.2em]" style={panelLabel}>
@@ -299,7 +312,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             )}
           </section>
         ) : (p.upi || doc.digitalUrl) && (
-          <section className="grid grid-cols-2 gap-3">
+          <section data-flow className="grid grid-cols-2 gap-3">
             {p.upi && (
               <div className="flex items-center gap-3 p-3" style={{ background: PANEL }}>
                 <div className="bg-white p-1">
@@ -332,7 +345,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         )}
 
         {(doc.seller.signatoryName || doc.seller.signature || doc.seller.stamp) && (
-          <section className="mt-1 flex flex-col items-end text-right">
+          <section data-flow className="mt-1 flex flex-col items-end text-right">
             <div>Authorized Signatory</div>
             {(doc.seller.signature || doc.seller.stamp) && (
               <div className="my-1 flex items-center gap-1">

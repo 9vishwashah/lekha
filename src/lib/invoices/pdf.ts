@@ -586,9 +586,13 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     const half = (usable - 12) / 2;
     const estimate = (b: { lines: string[] } | null) => (b ? 36 + b.lines.flatMap((l) => wrapText(l, regular, body - 0.5, half - 24)).length * (leading - 0.5) : 0);
     const h = Math.max(estimate(left), estimate(rightPanel));
-    if (h > H - M * 2 - footerSpace) {
+    // A panel must fit between the header and footer space of one page (your letterhead's included).
+    if (h > top - floor) {
       // Very long terms: flow as text instead of a panel.
-      if (left) y -= panel(M, half, left.title, left.lines, y) + 10;
+      if (left) {
+        ensure(estimate(left));
+        y -= panel(M, half, left.title, left.lines, y) + 10;
+      }
       if (rightPanel) {
         ensure(30);
         text(rightPanel.title, M, y - 8, 8, bold, brand);
