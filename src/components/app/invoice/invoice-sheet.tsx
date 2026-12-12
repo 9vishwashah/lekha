@@ -40,6 +40,40 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
   // Your own letterhead: it is the page's header and footer, so Lekha draws only the middle.
   const letterhead = doc.layout?.letterhead ?? null;
   const project = !letterhead && doc.template === "project";
+  // Small QR cards (payment and digital copy). Beside the terms they stack under the bank details.
+  const stackQr = !project && Boolean(bank || other.length > 0) && Boolean(doc.terms);
+  const qrCards = (
+    <>
+            {p.upi && (
+              <div data-flow className="flex items-center gap-3 p-3" style={{ background: PANEL }}>
+                <div className="bg-white p-1">
+                  {p.upi.link ? <QrCode value={p.upi.link} size={84} /> : p.upi.qrImage ? <img src={p.upi.qrImage} alt="" className="size-[84px] object-contain" /> : null}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
+                    PAY BY UPI
+                  </div>
+                  <div className="text-[12px]">{words.noun === "quotation" ? "Scan with any UPI app to pay the advance." : "Scan with any UPI app to pay."}</div>
+                  {p.upi.id && <div className="break-all text-[12px]">UPI ID: {p.upi.id}</div>}
+                  {p.upi.number && <div className="text-[12px]">Number: {p.upi.number}</div>}
+                </div>
+              </div>
+            )}
+            {doc.digitalUrl && (
+              <div data-flow className="flex items-center gap-3 p-3" style={{ background: PANEL }}>
+                <div className="bg-white p-1">
+                  <QrCode value={doc.digitalUrl} size={84} />
+                </div>
+                <div>
+                  <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
+                    DIGITAL COPY
+                  </div>
+                  <div className="text-[12px]">Scan to view or download this {words.noun}.</div>
+                </div>
+              </div>
+            )}
+          </>
+  );
   const onAccent = onColor(doc.accent);
   const linkColor = project && doc.accent !== "#eac119" ? doc.accent : doc.brand;
   const label = (text: string) => (
@@ -259,12 +293,16 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         {(bank || other.length > 0 || doc.terms) && (
           <section className={`grid items-start gap-3 ${(bank || other.length > 0) && doc.terms ? "grid-cols-2" : "grid-cols-1"}`}>
             {(bank || other.length > 0) && (
-              <div data-flow className="p-3.5" style={{ background: PANEL }}>
-                <div className="mb-1.5 text-[10px] font-semibold tracking-wide" style={panelLabel}>
-                  {bank ? "BANK DETAILS" : "PAYMENT"}
+              // Beside the terms, the QR cards sit under the bank details instead of a row of their own.
+              <div className="flex flex-col gap-3">
+                <div data-flow className="p-3.5" style={{ background: PANEL }}>
+                  <div className="mb-1.5 text-[10px] font-semibold tracking-wide" style={panelLabel}>
+                    {bank ? "BANK DETAILS" : "PAYMENT"}
+                  </div>
+                  <div className="whitespace-pre-line leading-snug">{(bank ?? other).join("\n")}</div>
+                  {bank && other.length > 0 && <div className="mt-1.5 whitespace-pre-line leading-snug text-[#5f5c52]">{other.join("\n")}</div>}
                 </div>
-                <div className="whitespace-pre-line leading-snug">{(bank ?? other).join("\n")}</div>
-                {bank && other.length > 0 && <div className="mt-1.5 whitespace-pre-line leading-snug text-[#5f5c52]">{other.join("\n")}</div>}
+                {stackQr && qrCards}
               </div>
             )}
             {doc.terms && (
@@ -311,37 +349,8 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
               </div>
             )}
           </section>
-        ) : (p.upi || doc.digitalUrl) && (
-          <section data-flow className="grid grid-cols-2 gap-3">
-            {p.upi && (
-              <div className="flex items-center gap-3 p-3" style={{ background: PANEL }}>
-                <div className="bg-white p-1">
-                  {p.upi.link ? <QrCode value={p.upi.link} size={84} /> : p.upi.qrImage ? <img src={p.upi.qrImage} alt="" className="size-[84px] object-contain" /> : null}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
-                    PAY BY UPI
-                  </div>
-                  <div className="text-[12px]">{words.noun === "quotation" ? "Scan with any UPI app to pay the advance." : "Scan with any UPI app to pay."}</div>
-                  {p.upi.id && <div className="break-all text-[12px]">UPI ID: {p.upi.id}</div>}
-                  {p.upi.number && <div className="text-[12px]">Number: {p.upi.number}</div>}
-                </div>
-              </div>
-            )}
-            {doc.digitalUrl && (
-              <div className="flex items-center gap-3 p-3" style={{ background: PANEL }}>
-                <div className="bg-white p-1">
-                  <QrCode value={doc.digitalUrl} size={84} />
-                </div>
-                <div>
-                  <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
-                    DIGITAL COPY
-                  </div>
-                  <div className="text-[12px]">Scan to view or download this {words.noun}.</div>
-                </div>
-              </div>
-            )}
-          </section>
+        ) : !stackQr && (p.upi || doc.digitalUrl) && (
+          <section className="grid grid-cols-2 gap-3">{qrCards}</section>
         )}
 
         {(doc.seller.signatoryName || doc.seller.signature || doc.seller.stamp) && (

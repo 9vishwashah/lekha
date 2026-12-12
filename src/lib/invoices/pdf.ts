@@ -582,32 +582,6 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
   const left = bank ? { title: "BANK DETAILS", lines: bank } : other.length ? { title: "PAYMENT", lines: other } : null;
   const rightPanel = inv.terms ? { title: "TERMS & CONDITIONS", lines: [inv.terms] } : bank && other.length ? { title: "PAYMENT", lines: other } : null;
 
-  if (left || rightPanel) {
-    const half = (usable - 12) / 2;
-    const estimate = (b: { lines: string[] } | null) => (b ? 36 + b.lines.flatMap((l) => wrapText(l, regular, body - 0.5, half - 24)).length * (leading - 0.5) : 0);
-    const h = Math.max(estimate(left), estimate(rightPanel));
-    // A panel must fit between the header and footer space of one page (your letterhead's included).
-    if (h > top - floor) {
-      // Very long terms: flow as text instead of a panel.
-      if (left) {
-        ensure(estimate(left));
-        y -= panel(M, half, left.title, left.lines, y) + 10;
-      }
-      if (rightPanel) {
-        ensure(30);
-        text(rightPanel.title, M, y - 8, 8, bold, brand);
-        y -= 14;
-        para(rightPanel.lines.join("\n"), M, usable, body - 0.5);
-      }
-    } else {
-      ensure(h);
-      const top = y;
-      const h1 = left ? panel(M, rightPanel ? half : usable, left.title, left.lines, top, rightPanel ? h : 0) : 0;
-      const h2 = rightPanel ? panel(left ? M + half + 12 : M, left ? half : usable, rightPanel.title, rightPanel.lines, top, left ? h : 0) : 0;
-      y = top - Math.max(h1, h2) - 10;
-    }
-  }
-
   // -------------------------------------------------------------------------------------------
   // QR codes: payment and digital copy are separate and labelled
   // -------------------------------------------------------------------------------------------
@@ -640,6 +614,50 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     y -= 16;
   }
   if (inv.digitalUrl) blocks.push({ code: vector(inv.digitalUrl), title: "DIGITAL COPY", lines: [`Scan to view or download this ${words.noun}.`] });
+  // Beside the terms, the small QR cards stack under the bank details instead of a row of their own.
+  let stacked = false;
+  if (left || rightPanel) {
+    const half = (usable - 12) / 2;
+    const estimate = (b: { lines: string[] } | null) => (b ? 36 + b.lines.flatMap((l) => wrapText(l, regular, body - 0.5, half - 24)).length * (leading - 0.5) : 0);
+    const h = Math.max(estimate(left), estimate(rightPanel));
+    // A panel must fit between the header and footer space of one page (your letterhead's included).
+    if (h > top - floor) {
+      // Very long terms: flow as text instead of a panel.
+      if (left) {
+        ensure(estimate(left));
+        y -= panel(M, half, left.title, left.lines, y) + 10;
+      }
+      if (rightPanel) {
+        ensure(30);
+        text(rightPanel.title, M, y - 8, 8, bold, brand);
+        y -= 14;
+        para(rightPanel.lines.join("\n"), M, usable, body - 0.5);
+      }
+    } else {
+      const stack = !project && Boolean(left && rightPanel) && blocks.length > 0;
+      const column = stack ? estimate(left) + blocks.length * (88 + 10) : 0;
+      if (stack && Math.max(column, estimate(rightPanel)) <= top - floor) {
+        const hh = Math.max(column - 10, estimate(rightPanel));
+        ensure(hh);
+        const top = y;
+        let ly = top - panel(M, half, left!.title, left!.lines, top) - 10;
+        for (const b of blocks) {
+          qrBlock(M, half, ly, b.code, b.title, b.lines);
+          ly -= 88 + 10;
+        }
+        const h2 = panel(M + half + 12, half, rightPanel!.title, rightPanel!.lines, top, hh);
+        y = Math.min(ly + 10, top - h2) - 10;
+        stacked = true;
+      } else {
+        ensure(h);
+        const top = y;
+        const h1 = left ? panel(M, rightPanel ? half : usable, left.title, left.lines, top, rightPanel ? h : 0) : 0;
+        const h2 = rightPanel ? panel(left ? M + half + 12 : M, left ? half : usable, rightPanel.title, rightPanel.lines, top, left ? h : 0) : 0;
+        y = top - Math.max(h1, h2) - 10;
+      }
+    }
+  }
+
   if (project && p.upi && blocks.length && blocks[0].title === "PAY BY UPI") {
     // One bordered card: a large payment QR with the details beside it, digital copy at the end.
     const h = 136;
@@ -663,7 +681,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
       text(label, qx + 8 + (72 - regular.widthOfTextAtSize(label, 7.5)) / 2, top - 104, 7.5, regular, MUTED);
     }
     y = top - h - 12;
-  } else if (blocks.length) {
+  } else if (blocks.length && !stacked) {
     ensure(96);
     const half = (usable - 12) / 2;
     const top = y;
