@@ -322,7 +322,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
                   <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
                     PAY BY UPI
                   </div>
-                  <div className="text-[12px]">Scan with any UPI app to pay.</div>
+                  <div className="text-[12px]">{words.noun === "quotation" ? "Scan with any UPI app to pay the advance." : "Scan with any UPI app to pay."}</div>
                   {p.upi.id && <div className="break-all text-[12px]">UPI ID: {p.upi.id}</div>}
                   {p.upi.number && <div className="text-[12px]">Number: {p.upi.number}</div>}
                 </div>

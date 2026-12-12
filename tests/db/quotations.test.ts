@@ -11,6 +11,7 @@ let ledger: string;
 let n = 0;
 const token = () => String(++n).padStart(4, "0").repeat(11).slice(0, 43);
 
+let profile: string;
 const save = (extra: Record<string, unknown> = {}) =>
   rpc<string>(db, OWNER, "public.save_invoice($1::jsonb)", [
     j({ workspace_id: ws, invoice_type: "quotation", invoice_date: "2026-12-01", due_date: "2099-12-31", client_name: "Regal Impex", contractor_id: client, ledger_id: ledger, title: "Website", items: [{ name: "Website", quantity: "1", rate: "25000" }], ...extra }),
@@ -27,14 +28,14 @@ beforeAll(async () => {
   db = await createDb();
   ws = await rpc<string>(db, OWNER, "public.create_workspace($1, $2, $3)", ["VJAS", "Owner", null]);
   await rpc(db, OWNER, "public.save_invoice_settings($1, $2::jsonb)", [ws, j({ business_name: "VJAS", state_code: "27", number_prefix: "INV", number_padding: 3, number_start: 50 })]);
-  await rpc(db, OWNER, "public.save_payment_profile($1, $2::jsonb)", [ws, j({ label: "HDFC", upi_id: "vjas@ybl", bank_account: "50200101095482", bank_ifsc: "HDFC0000423" })]);
+  profile = await rpc<string>(db, OWNER, "public.save_payment_profile($1, $2::jsonb)", [ws, j({ label: "HDFC", upi_id: "vjas@ybl", bank_account: "50200101095482", bank_ifsc: "HDFC0000423" })]);
   client = (await as(db, OWNER, (q) => q<{ id: string }>("insert into public.contractors (workspace_id, name, created_by) values ($1, 'Regal Impex', $2) returning id", [ws, OWNER])))[0].id;
   ledger = await rpc<string>(db, OWNER, "public.create_ledger($1::jsonb)", [j({ workspace_id: ws, name: "Regal", ledger_type: "basic", perspective: "party", contractor_id: client })]);
 });
 
 describe("quotation to invoice to receipt", () => {
   it("has its own numbers, posts nothing, owes nothing and takes no payments", async () => {
-    const id = await save();
+    const id = await save({ payment_config: { profile_id: profile, upi: true, bank: true, qr_mode: "dynamic" } });
     const { invoice_no, token: t } = await issue(id);
     expect(invoice_no).toBe("QT/2026-27/001");
     expect(await entries()).toHaveLength(0);
@@ -42,8 +43,11 @@ describe("quotation to invoice to receipt", () => {
     await expect(pay(id, "100")).rejects.toThrow(/quotation takes no payments/);
     await expect(rpc(db, OWNER, "public.record_invoice_reminder($1, $2)", [id, "custom"])).rejects.toThrow(/nothing to remind/);
     await expect(rpc(db, null, "public.submit_payment_claim($1, $2::jsonb)", [t, j({ amount: "1", paid_on: "2026-12-05" })])).rejects.toThrow(/not accepting/);
-    // Bank details never reach a quotation's link.
-    expect((await rpc<{ payment: object }>(db, null, "public.get_public_invoice($1)", [t])).payment).toEqual({});
+    // The payment details chosen on it reach the link, for the advance.
+    expect((await rpc<{ payment: { bank?: { account: string } } }>(db, null, "public.get_public_invoice($1)", [t])).payment.bank?.account).toBe("50200101095482");
+    // One that chose none shows none.
+    const none = await issue(await save({ payment_config: { none: true } }));
+    expect((await rpc<{ payment: object }>(db, null, "public.get_public_invoice($1)", [none.token])).payment).toEqual({});
   });
 
   it("becomes one invoice, which posts to the ledger and gives a receipt", async () => {

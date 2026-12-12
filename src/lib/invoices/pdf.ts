@@ -633,7 +633,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     blocks.push({
       code: p.upi.link ? vector(p.upi.link) : (x, yy, s) => page.drawImage(fixedQr!, { x, y: yy, width: s, height: s }),
       title: "PAY BY UPI",
-      lines: ["Scan with any UPI app to pay.", ...(p.upi.id ? [`UPI ID: ${p.upi.id}`] : []), ...(p.upi.number ? [`Number: ${p.upi.number}`] : [])],
+      lines: [words.noun === "quotation" ? "Scan with any UPI app to pay the advance." : "Scan with any UPI app to pay.", ...(p.upi.id ? [`UPI ID: ${p.upi.id}`] : []), ...(p.upi.number ? [`Number: ${p.upi.number}`] : [])],
     });
   } else if (p.upi?.id) {
     text(`UPI ID: ${p.upi.id}`, M, y - 9, 9, bold);

@@ -73,8 +73,8 @@ export function InvoiceEditor({
   const linked = allLedgers.find((l) => l.id === form.ledger_id);
   const quotation = isQuotation(form.invoice_type);
   const { noun, Noun } = docWords(form.invoice_type);
-  // Nothing is paid against a quotation. Your default payment details join it when it becomes an invoice.
-  const steps = STEPS.filter((s) => !quotation || s !== "Payment");
+  // A quotation can show your payment details for its advance; payments are recorded on its invoice.
+  const steps = STEPS;
   const stepIndex = steps.indexOf(step);
 
   const save = async () => {
@@ -728,6 +728,7 @@ function NotesStep({ form, set, library }: StepProps & { library: LibraryItem[] 
 }
 
 function PaymentStep({ form, set, profiles }: StepProps & { profiles: PaymentProfile[] }) {
+  const quotation = isQuotation(form.invoice_type);
   const c = form.payment_config;
   const f = profiles.find((p) => p.id === c.profile_id);
   const patch = (p: Partial<PaymentConfig>) => set({ payment_config: { ...c, ...p } });
@@ -756,7 +757,7 @@ function PaymentStep({ form, set, profiles }: StepProps & { profiles: PaymentPro
         </Field>
       )}
       <div className="flex flex-col">
-        <span className="text-sm font-medium text-ink-2">Show on this invoice</span>
+        <span className="text-sm font-medium text-ink-2">{quotation ? "Show on this quotation, for the advance" : "Show on this invoice"}</span>
         {(f?.upi_id || f?.upi_qr_path) && <Checkbox label={f.upi_id ? `UPI: ${f.upi_id}` : "UPI QR"} checked={Boolean(c.upi)} onChange={(e) => patch({ upi: e.target.checked })} />}
         {f?.bank_account && <Checkbox label={`Bank: ${f.bank_name ?? "account"} ending ${f.bank_account.slice(-4)}`} checked={Boolean(c.bank)} onChange={(e) => patch({ bank: e.target.checked })} />}
         <Checkbox label="Cash" checked={Boolean(c.cash)} onChange={(e) => patch({ cash: e.target.checked })} />
@@ -766,7 +767,7 @@ function PaymentStep({ form, set, profiles }: StepProps & { profiles: PaymentPro
         <Field label="UPI QR">
           {(p) => (
             <Select {...p} value={c.qr_mode ?? "dynamic"} onChange={(e) => patch({ qr_mode: e.target.value as "dynamic" | "fixed" })}>
-              <option value="dynamic">Generate for this invoice&apos;s amount</option>
+              <option value="dynamic">{quotation ? "Generate (the client enters the advance)" : "Generate for this invoice\u2019s amount"}</option>
               <option value="fixed">Use my saved QR image</option>
             </Select>
           )}
@@ -778,8 +779,12 @@ function PaymentStep({ form, set, profiles }: StepProps & { profiles: PaymentPro
       <div className="flex flex-col">
         <span className="text-sm font-medium text-ink-2">On the client&apos;s page</span>
         <Checkbox label="Digital-copy QR on the PDF" checked={form.show_digital_qr} onChange={(e) => set({ show_digital_qr: e.target.checked })} />
-        <Checkbox label="Let the client say they have paid" hint="You confirm it before anything changes" checked={form.allow_payment_claims} onChange={(e) => set({ allow_payment_claims: e.target.checked })} />
-        <Checkbox label="Show payments received" checked={form.show_payment_history} onChange={(e) => set({ show_payment_history: e.target.checked })} />
+        {!quotation && (
+          <>
+            <Checkbox label="Let the client say they have paid" hint="You confirm it before anything changes" checked={form.allow_payment_claims} onChange={(e) => set({ allow_payment_claims: e.target.checked })} />
+            <Checkbox label="Show payments received" checked={form.show_payment_history} onChange={(e) => set({ show_payment_history: e.target.checked })} />
+          </>
+        )}
       </div>
     </Card>
   );

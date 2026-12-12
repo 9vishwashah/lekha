@@ -22,10 +22,12 @@ describe("quotations", () => {
     expect(d).toMatchObject({ invoice_type: "quotation", due_date: "2026-12-26", gst_enabled: true, payment_config: { profile_id: "p" } });
   });
 
-  it("read as a quotation and never show how to pay", () => {
+  it("read as a quotation and show payment details for the advance, with no amount in the UPI QR", () => {
     const doc = docFromDraft(draft(), settings, payment, null);
     expect(doc.heading).toBe("QUOTATION");
-    expect(doc.payment).toMatchObject({ upi: null, bank: null });
+    expect(doc.payment.bank?.account).toBe("50200101095482");
+    expect(doc.payment.upi?.link).toMatch(/^upi:\/\/pay\?pa=vjas%40ybl/);
+    expect(doc.payment.upi?.link).not.toContain("am=");
     expect(doc.grand).toBe(118000n);
     expect(metaRows(doc).map((r) => r.label).slice(0, 3)).toEqual(["Quotation No.", "Date", "Valid until"]);
     expect(metaRows(docFromDraft({ ...draft(), invoice_type: "service" }, settings, payment, null)).map((r) => r.label).slice(0, 3)).toEqual(["Invoice No.", "Date", "Due"]);

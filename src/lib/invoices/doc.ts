@@ -244,7 +244,7 @@ function sellerOf(s: SellerSnapshot): DocSeller {
   };
 }
 
-function paymentOf(p: PaymentSnapshot, balance: Paise, number: string | null, business: string): DocPayment {
+function paymentOf(p: PaymentSnapshot, balance: Paise, number: string | null, business: string, quote = false): DocPayment {
   const upi = p.upi?.id || p.upi?.qr_path
     ? {
         id: p.upi.id ?? null,
@@ -252,7 +252,8 @@ function paymentOf(p: PaymentSnapshot, balance: Paise, number: string | null, bu
         number: p.upi.number ?? null,
         qrImage: p.upi.dynamic === false ? brandUrl(p.upi.qr_path) : null,
         // Amount-specific QR for what is still owed. A payment link, not proof of payment.
-        link: p.upi.dynamic === false || !p.upi.id ? null : upiLink({ id: p.upi.id, payee: p.upi.payee ?? business, amount: balance, note: number ? `Invoice ${number}` : "Invoice" }),
+        // A quotation's QR carries no amount: the client pays the advance it asks for.
+        link: p.upi.dynamic === false || !p.upi.id ? null : upiLink({ id: p.upi.id, payee: p.upi.payee ?? business, amount: quote ? null : balance, note: `${quote ? "Quotation" : "Invoice"}${number ? ` ${number}` : ""}` }),
       }
     : null;
   const bank = p.bank?.account
@@ -326,7 +327,7 @@ export function docFromRecord(r: DocRecord, digitalUrl: string | null): InvoiceD
     notes: r.notes,
     terms: r.terms,
     footer: r.footer,
-    payment: paymentOf(r.payment ?? {}, balance, r.invoice_no, s.business_name ?? ""),
+    payment: paymentOf(r.payment ?? {}, balance, r.invoice_no, s.business_name ?? "", isQuotation(r.invoice_type)),
     digitalUrl,
     layout: docLayout(r.layout),
   };
@@ -432,8 +433,8 @@ export function docFromDraft(f: DraftForm, seller: SellerSnapshot, payment: Paym
     notes: f.notes || null,
     terms: f.terms || null,
     footer: f.footer || null,
-    // A quotation never shows how to pay (the database leaves it out of saved ones too).
-    payment: paymentOf(isQuotation(f.invoice_type) ? {} : payment, c.grand, f.invoice_no || previewNumber, seller.business_name ?? ""),
+    // A quotation shows the payment details you chose, for its advance.
+    payment: paymentOf(payment, c.grand, f.invoice_no || previewNumber, seller.business_name ?? "", isQuotation(f.invoice_type)),
     digitalUrl: null,
     layout: docLayout(f.layout),
   };

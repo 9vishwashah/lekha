@@ -245,7 +245,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
       )}
 
       {!paid && hasDetails && (
-        <Section title="How to pay">
+        <Section title={quotation ? "Advance payment" : "How to pay"}>
           {p.upi && (
             <div className="flex flex-col items-center gap-3 border-b border-line pb-4 sm:flex-row sm:items-start sm:gap-5">
               <div className="rounded-2xl bg-white p-2.5 ring-1 ring-inset ring-line">
@@ -254,7 +254,8 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
               <div className="w-full min-w-0 flex-1">
                 <div className="font-semibold">Pay by UPI</div>
                 <p className="text-[14px] text-ink-2">
-                  Scan with any UPI app{p.upi.link ? ` for ${formatINR(doc.balance)}` : ""}. It starts a payment; the business confirms it once received.
+                  Scan with any UPI app{p.upi.link && !quotation ? ` for ${formatINR(doc.balance)}` : ""}.{" "}
+                  {quotation ? "Pay the advance in the payment terms; the business confirms it once received." : "It starts a payment; the business confirms it once received."}
                 </p>
                 {p.upi.id && <CopyRow label="UPI ID" value={p.upi.id} />}
                 {p.upi.number && <CopyRow label="UPI number" value={p.upi.number} />}
