@@ -205,6 +205,10 @@ A cash or bank ledger can set where its plain money in and out usually go (`defa
 
 A bill attached to a wallet entry counts only when the entry's amount is the bill's figure after TDS (the money that moved): then only the amount before tax is income or cost, and GST and TDS go to Duties & Taxes, as on the Tax page. Otherwise the amount counts as entered and Books flags the entry.
 
+## Quotations
+
+A quotation is a row in `invoices` with type `quotation`. It is a price, not a debt, so it is left out wherever a proforma is: no ledger entry, no balance, no income, no reminders, no payments. `listInvoices` never returns one; `listQuotations` does. Only the invoice made from it counts. `invoices.quotation_id` links them, and a unique index allows one invoice that is not cancelled per quotation.
+
 ## TDS deducted on an invoice payment
 
 A client who deducts TDS pays less cash but settles the whole invoice: ₹11,70,000 received + ₹10,000 TDS = ₹11,80,000 settled. `invoice_payments.tds_deducted` records the TDS; the invoice counts `amount + tds_deducted` as received, so it reads Paid. Only `amount` reaches the wallet. The TDS becomes TDS deducted by clients under Duties & Taxes. On a client ledger, one non-cash `tds_credit` entry beside the receipt lowers what the client owes by the TDS, so that ledger settles to zero too; it can only change with its payment, and reversing the payment reverses both. Cash plus TDS may not exceed the balance unless confirmed as excess.

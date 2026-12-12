@@ -19,6 +19,8 @@ export interface InvoiceSettings extends SellerSnapshot {
   number_start: number;
   number_reset: "yearly" | "never";
   default_due_days: number;
+  quotation_prefix?: string;
+  quotation_valid_days?: number;
   default_payment_terms: string | null;
   default_terms: string | null;
   default_notes: string | null;
@@ -129,6 +131,8 @@ export interface InvoiceRow {
   allow_payment_claims: boolean;
   show_payment_history: boolean;
   transaction_id: string | null;
+  /** The quotation this invoice was made from. */
+  quotation_id?: string | null;
   issued_at: string | null;
   sent_at: string | null;
   first_viewed_at: string | null;
@@ -210,6 +214,8 @@ export const DEFAULT_SETTINGS = (workspaceId: string, name: string): InvoiceSett
   number_start: 1,
   number_reset: "yearly",
   default_due_days: 14,
+  quotation_prefix: "QT",
+  quotation_valid_days: 15,
   default_payment_terms: null,
   default_terms: null,
   default_notes: null,
@@ -247,10 +253,43 @@ export type InvoiceListRow = Pick<
   | "sent_at" | "first_viewed_at" | "updated_at" | "created_at"
 >;
 
+/** Every invoice. Quotations are not invoices, so no balance, report or book ever sees them here. */
 export function listInvoices(db: Db, workspaceId: string) {
   return fetchAll<InvoiceListRow>((from, to) =>
-    db.from("invoices").select(LIST_COLUMNS).eq("workspace_id", workspaceId).order("invoice_date", { ascending: false }).order("created_at", { ascending: false }).range(from, to),
+    db.from("invoices").select(LIST_COLUMNS).eq("workspace_id", workspaceId).neq("invoice_type", "quotation").order("invoice_date", { ascending: false }).order("created_at", { ascending: false }).range(from, to),
   );
+}
+
+/** Quotations, each marked accepted once an invoice (not a cancelled one) was made from it. */
+export async function listQuotations(db: Db, workspaceId: string): Promise<(InvoiceListRow & { accepted: boolean })[]> {
+  const [rows, made] = await Promise.all([
+    fetchAll<InvoiceListRow>((from, to) =>
+      db.from("invoices").select(LIST_COLUMNS).eq("workspace_id", workspaceId).eq("invoice_type", "quotation").order("invoice_date", { ascending: false }).order("created_at", { ascending: false }).range(from, to),
+    ),
+    fetchAll<{ quotation_id: string }>((from, to) =>
+      db.from("invoices").select("quotation_id").eq("workspace_id", workspaceId).not("quotation_id", "is", null).neq("status", "cancelled").order("id").range(from, to),
+    ),
+  ]);
+  const accepted = new Set(made.map((m) => m.quotation_id));
+  return rows.map((r) => ({ ...r, accepted: accepted.has(r.id) }));
+}
+
+export interface TrailInvoice {
+  id: string;
+  invoice_no: string | null;
+  status: string;
+}
+
+/** The documents either side of this one: quotation -> invoice. Null when it is not part of a chain. */
+export async function documentTrail(db: Db, i: InvoiceRow): Promise<{ quotation: TrailInvoice; invoice: TrailInvoice | null } | null> {
+  const cols = "id, invoice_no, status";
+  if (i.invoice_type === "quotation") {
+    const { data } = await db.from("invoices").select(cols).eq("quotation_id", i.id).neq("status", "cancelled").maybeSingle();
+    return { quotation: i, invoice: data as TrailInvoice | null };
+  }
+  if (!i.quotation_id) return null;
+  const { data } = await db.from("invoices").select(cols).eq("id", i.quotation_id).maybeSingle();
+  return data ? { quotation: data as TrailInvoice, invoice: i } : null;
 }
 
 export function listPayments(db: Db, workspaceId: string) {

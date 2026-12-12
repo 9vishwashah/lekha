@@ -190,7 +190,7 @@ export default async function InvoicesPage(props: PageProps<"/invoices">) {
                   status={i.status}
                   canWrite={ctx.canWrite}
                   canPay={open}
-                  message={{ clientName: i.client_name ?? "there", invoiceNo: i.invoice_no ?? "", total: i.grand_total, dueDate: i.due_date, phone: i.client_phone, proforma: i.invoice_type === "proforma", business: ctx.workspace.name }}
+                  message={{ clientName: i.client_name ?? "there", invoiceNo: i.invoice_no ?? "", total: i.grand_total, dueDate: i.due_date, phone: i.client_phone, type: i.invoice_type, business: ctx.workspace.name }}
                 />
               </li>
             );

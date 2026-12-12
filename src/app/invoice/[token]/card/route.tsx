@@ -1,7 +1,7 @@
 import { renderCard } from "@/lib/og";
 import { allow, clientKey } from "@/lib/server/rate-limit";
 import { loadInvoiceCard } from "@/lib/server/invoices";
-import { documentTitle } from "@/lib/domain/invoice";
+import { docWords, documentTitle } from "@/lib/domain/invoice";
 import { brandUrl } from "@/lib/invoices/doc";
 import { formatINR, toPaise } from "@/lib/domain/money";
 
@@ -35,9 +35,9 @@ export async function GET(_: Request, ctx: RouteContext<"/invoice/[token]/card">
   return renderCard({
     kicker: card.title ? `${business} · ${documentTitle(card.invoice_type)}` : documentTitle(card.invoice_type),
     title: card.title ?? business,
-    headline: `Invoice No. ${card.invoice_no}`,
+    headline: `${docWords(card.invoice_type).Noun} No. ${card.invoice_no}`,
     amount: formatINR(toPaise(card.amount)),
-    badge: "Secure invoice",
+    badge: `Secure ${docWords(card.invoice_type).noun}`,
     color: "ink",
     hex: card.card_color,
     brandLogo: await logoData(card.logo_path),

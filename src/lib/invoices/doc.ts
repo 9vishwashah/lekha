@@ -1,4 +1,4 @@
-import { amountInWords, computeInvoice, documentTitle, upiLink, type InvoiceType, type SupplyType, type TemplateKey } from "@/lib/domain/invoice";
+import { amountInWords, computeInvoice, docWords, documentTitle, isQuotation, upiLink, type InvoiceType, type SupplyType, type TemplateKey } from "@/lib/domain/invoice";
 import { type Paise, formatINR, toPaise } from "@/lib/domain/money";
 import { formatDate } from "@/lib/domain/dates";
 import { stateName } from "@/lib/domain/india";
@@ -432,7 +432,8 @@ export function docFromDraft(f: DraftForm, seller: SellerSnapshot, payment: Paym
     notes: f.notes || null,
     terms: f.terms || null,
     footer: f.footer || null,
-    payment: paymentOf(payment, c.grand, f.invoice_no || previewNumber, seller.business_name ?? ""),
+    // A quotation never shows how to pay (the database leaves it out of saved ones too).
+    payment: paymentOf(isQuotation(f.invoice_type) ? {} : payment, c.grand, f.invoice_no || previewNumber, seller.business_name ?? ""),
     digitalUrl: null,
     layout: docLayout(f.layout),
   };
@@ -531,13 +532,16 @@ export function totalRows(doc: InvoiceDoc): TotalRow[] {
 
 export const metaRows = (doc: InvoiceDoc) => {
   const rows: { label: string; value: string }[] = [];
-  rows.push({ label: "Invoice No.", value: doc.number ?? "Assigned when issued" });
+  rows.push({ label: `${docWords(doc.type).Noun} No.`, value: doc.number ?? "Assigned when issued" });
   rows.push({ label: "Date", value: formatDate(doc.date) });
-  if (doc.due) rows.push({ label: "Due", value: formatDate(doc.due) });
+  if (doc.due) rows.push({ label: docWords(doc.type).due, value: formatDate(doc.due) });
   if (doc.paymentTerms) rows.push({ label: "Terms", value: doc.paymentTerms });
   if (doc.gst && doc.placeOfSupply) rows.push({ label: "Place of supply", value: doc.placeOfSupply });
   return rows;
 };
+
+/** The facts beside the client: number and date already sit in the header. */
+export const factRows = (doc: InvoiceDoc) => metaRows(doc).slice(2);
 
 /** Readable text colour on a solid brand colour (WCAG relative luminance). */
 export function onColor(hex: string) {

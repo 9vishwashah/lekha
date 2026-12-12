@@ -3,16 +3,17 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, CopyPlus, Link2, MessageCircle, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, CopyPlus, Download, Link2, MessageCircle, Plus, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, MoneyInput, Select, Textarea } from "@/components/ui/field";
 import { DateInput } from "@/components/ui/date-picker";
 import { Segmented } from "@/components/ui/segmented";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/cn";
-import { INVOICE_TYPES, TEMPLATES, invoiceShareMessage } from "@/lib/domain/invoice";
+import { INVOICE_TYPES, TEMPLATES, docWords, invoiceShareMessage, isEstimate, isQuotation } from "@/lib/domain/invoice";
 import { GST_STATES } from "@/lib/domain/india";
 import { formatINR } from "@/lib/domain/money";
+import { formatDate } from "@/lib/domain/dates";
 import { docFromDraft, totalRows } from "@/lib/invoices/doc";
 import { ColumnsCard, LetterheadCard } from "./layout-editor";
 import { type EditorState, blankItem, configFor, previewPayment } from "@/lib/invoices/editor";
@@ -70,7 +71,11 @@ export function InvoiceEditor({
   const doc = useMemo(() => docFromDraft(form, settings, payment, null), [form, settings, payment]);
   const allLedgers = [...ledgers, ...extraLedgers];
   const linked = allLedgers.find((l) => l.id === form.ledger_id);
-  const stepIndex = STEPS.indexOf(step);
+  const quotation = isQuotation(form.invoice_type);
+  const { noun, Noun } = docWords(form.invoice_type);
+  // Nothing is paid against a quotation. Your default payment details join it when it becomes an invoice.
+  const steps = STEPS.filter((s) => !quotation || s !== "Payment");
+  const stepIndex = steps.indexOf(step);
 
   const save = async () => {
     setErrors({});
@@ -105,7 +110,7 @@ export function InvoiceEditor({
     start(async () => {
       const id = await save();
       if (!id) return;
-      toast.success("Invoice updated. The ledger entry and the client's link show the new figures.");
+      toast.success(quotation ? "Quotation updated. The client's link shows the new version." : "Invoice updated. The ledger entry and the client's link show the new figures.");
       router.push(`/invoices/${id}`);
       router.refresh();
     });
@@ -122,14 +127,14 @@ export function InvoiceEditor({
     });
 
   const message = issued
-    ? invoiceShareMessage({ clientName: form.client_contact || form.client_name, business: doc.seller.name, invoiceNo: issued.no, total: doc.grand, dueDate: form.due_date, url: issued.url, proforma: form.invoice_type === "proforma" })
+    ? invoiceShareMessage({ clientName: form.client_contact || form.client_name, business: doc.seller.name, invoiceNo: issued.no, total: doc.grand, dueDate: form.due_date, url: issued.url, type: form.invoice_type })
     : "";
 
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-8">
       <div className="flex min-w-0 flex-col gap-5">
-        <nav aria-label="Invoice steps" className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" data-no-swipe>
-          {STEPS.map((s, i) => (
+        <nav aria-label={`${Noun} steps`} className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" data-no-swipe>
+          {steps.map((s, i) => (
             <button
               key={s}
               type="button"
@@ -184,8 +189,8 @@ export function InvoiceEditor({
             </Button>
           )}
           <span className="num min-w-0 flex-1 truncate text-right text-[15px] font-bold">{formatINR(doc.grand)}</span>
-          {step !== "Preview" && stepIndex < STEPS.length - 2 && (
-            <Button variant="secondary" className="shrink-0" onClick={() => setStep(STEPS[stepIndex + 1])}>
+          {step !== "Preview" && stepIndex < steps.length - 2 && (
+            <Button variant="secondary" className="shrink-0" onClick={() => setStep(steps[stepIndex + 1])}>
               Next
             </Button>
           )}
@@ -209,7 +214,7 @@ export function InvoiceEditor({
               setConfirm(true);
             }}
           >
-            Issue
+            {quotation ? "Finish" : "Issue"}
           </Button>
           )}
         </div>
@@ -221,27 +226,28 @@ export function InvoiceEditor({
         </ScaledSheet>
       </aside>
 
-      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Issue this invoice?" description="After this, the amounts are locked. Corrections go through cancelling or amending, and stay on record.">
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title={quotation ? "Finish this quotation?" : "Issue this invoice?"} description={quotation ? "It gets its number and a link to send. You can still edit it afterwards." : "After this, the amounts are locked. Corrections go through cancelling or amending, and stay on record."}>
         <div className="flex flex-col gap-3 pb-2 text-[15px]">
           <dl className="divide-y divide-line rounded-2xl bg-white px-4 ring-1 ring-inset ring-line">
             <Row label="Client" value={form.client_business || form.client_name} />
             <Row label="Total" value={formatINR(doc.grand)} />
+            {quotation && form.due_date && <Row label="Valid until" value={formatDate(form.due_date)} />}
             <Row label="Number" value={form.invoice_no || "Next in your series"} />
             <Row
               label="Ledger"
-              value={form.invoice_type === "proforma" ? "Nothing posted: this is a proforma" : linked ? `Adds ${formatINR(doc.grand)} receivable to ${linked.name}` : "Not linked to a ledger"}
+              value={isEstimate(form.invoice_type) ? `Nothing posted: this is a ${quotation ? "quotation" : "proforma"}` : linked ? `Adds ${formatINR(doc.grand)} receivable to ${linked.name}` : "Not linked to a ledger"}
             />
           </dl>
-          {!doc.payment.upi && !doc.payment.bank && !doc.payment.cash && !doc.payment.cheque && !doc.payment.other && (
+          {!quotation && !doc.payment.upi && !doc.payment.bank && !doc.payment.cash && !doc.payment.cheque && !doc.payment.other && (
             <p className="rounded-2xl bg-mustard/30 p-3 font-medium">No payment details are selected. Your client will not see how to pay.</p>
           )}
           <Button size="lg" disabled={pending} onClick={issue}>
-            {pending ? "Issuing…" : "Issue invoice"}
+            {pending ? "Saving…" : quotation ? "Finish quotation" : "Issue invoice"}
           </Button>
         </div>
       </Sheet>
 
-      <Sheet open={Boolean(issued)} onClose={() => router.push(`/invoices/${issued?.id}`)} title="Invoice issued" description={issued ? `${issued.no} is live. Send it to your client.` : undefined}>
+      <Sheet open={Boolean(issued)} onClose={() => router.push(`/invoices/${issued?.id}`)} title={quotation ? "Quotation ready" : "Invoice issued"} description={issued ? `${issued.no} is live. Send it to your client.` : undefined}>
         {issued && (
           <div className="flex flex-col gap-2 pb-2">
             <a
@@ -261,10 +267,20 @@ export function InvoiceEditor({
                 toast.success("Link copied");
               }}
             >
-              <Link2 className="size-4" /> Copy invoice link
+              <Link2 className="size-4" /> Copy {noun} link
             </Button>
+            {quotation && (
+              <div className="grid grid-cols-2 gap-2">
+                <a href={`/api/invoices/${issued.id}/pdf`} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-4 font-medium ring-1 ring-inset ring-line">
+                  <Download className="size-4" /> PDF
+                </a>
+                <Link href={`/invoices/${issued.id}?do=convert`} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface px-4 font-medium ring-1 ring-inset ring-line">
+                  Create invoice <ArrowRight className="size-4" />
+                </Link>
+              </div>
+            )}
             <Link href={`/invoices/${issued.id}`} className="inline-flex h-12 items-center justify-center font-medium underline underline-offset-4">
-              Go to the invoice
+              Go to the {noun}
             </Link>
           </div>
         )}
@@ -289,8 +305,10 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 function DetailsStep({ form, set, errors, gstRegistered }: StepProps & { errors: Record<string, string>; gstRegistered: boolean }) {
+  const quotation = isQuotation(form.invoice_type);
   return (
     <Card>
+      {!quotation && (
       <Field label="Invoice type">
         {(p) => (
           <Select {...p} value={form.invoice_type} onChange={(e) => set({ invoice_type: e.target.value, template: INVOICE_TYPES.find((t) => t.value === e.target.value)?.template ?? form.template })}>
@@ -302,6 +320,8 @@ function DetailsStep({ form, set, errors, gstRegistered }: StepProps & { errors:
           </Select>
         )}
       </Field>
+      )}
+      {quotation && gstRegistered && <Checkbox label="Show GST" hint="Its invoice will be a GST tax invoice" checked={form.gst_enabled} onChange={(e) => set({ gst_enabled: e.target.checked })} />}
       {form.invoice_type === "gst" && !gstRegistered && (
         <p className="rounded-2xl bg-mustard/30 p-3 text-[14px] font-medium">
           Turn on GST registration in{" "}
@@ -315,18 +335,18 @@ function DetailsStep({ form, set, errors, gstRegistered }: StepProps & { errors:
         {(p) => <Input {...p} value={form.title} onChange={(e) => set({ title: e.target.value })} maxLength={200} placeholder="Website for Regal Impex" />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Invoice date" error={errors.invoice_date}>
+        <Field label={quotation ? "Quotation date" : "Invoice date"} error={errors.invoice_date}>
           {(p) => <DateInput {...p} value={form.invoice_date} onChange={(v) => set({ invoice_date: v })} />}
         </Field>
-        <Field label="Due date" optional error={errors.due_date}>
+        <Field label={quotation ? "Valid until" : "Due date"} optional error={errors.due_date}>
           {(p) => <DateInput {...p} value={form.due_date} onChange={(v) => set({ due_date: v })} />}
         </Field>
       </div>
-      <Field label="Invoice number" optional hint="Leave empty for the next number in your series. It is given when you issue." error={errors.invoice_no}>
+      <Field label={quotation ? "Quotation number" : "Invoice number"} optional hint={`Leave empty for the next number in your series. It is given when you ${quotation ? "finish" : "issue"}.`} error={errors.invoice_no}>
         {(p) => <Input {...p} value={form.invoice_no} onChange={(e) => set({ invoice_no: e.target.value })} maxLength={60} placeholder="Automatic" />}
       </Field>
       <Field label="Payment terms" optional>
-        {(p) => <Input {...p} value={form.payment_terms} onChange={(e) => set({ payment_terms: e.target.value })} maxLength={200} placeholder="Due on receipt" />}
+        {(p) => <Input {...p} value={form.payment_terms} onChange={(e) => set({ payment_terms: e.target.value })} maxLength={200} placeholder={quotation ? "50% advance, balance on delivery" : "Due on receipt"} />}
       </Field>
       <Field label="Template" hint={form.layout?.letterhead ? "With your letterhead, only the table style and colours are used." : undefined}>
         {(p) => (
@@ -441,7 +461,7 @@ function ClientStep({
       </div>
       <ImagePicker key={form.contractor_id} label="Client's logo (optional)" field="client" path={form.client_logo_path || null} onPath={(p) => set({ client_logo_path: p ?? "" })} />
       {!form.contractor_id && <Checkbox label="Save to Client Accounts" hint="Keeps them for next time, without typing again" checked={form.save_client} onChange={(e) => set({ save_client: e.target.checked })} />}
-      <Field label="Ledger" optional hint="Issuing adds the amount owed to this ledger, and payments reduce it. No money is counted until it is received.">
+      <Field label="Ledger" optional hint={isQuotation(form.invoice_type) ? "Where its invoice will post. The quotation itself adds nothing to your books." : "Issuing adds the amount owed to this ledger, and payments reduce it. No money is counted until it is received."}>
         {(p) => (
           <Select {...p} value={form.ledger_id} onChange={(e) => set({ ledger_id: e.target.value })}>
             <option value="">Do not link a ledger</option>
@@ -621,7 +641,7 @@ function TotalsStep({ form, set, doc, gst }: StepProps & { doc: ReturnType<typeo
     <>
       <Card>
         <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-ink-2">Discount on the whole invoice</span>
+          <span className="text-sm font-medium text-ink-2">Discount on the whole {docWords(form.invoice_type).noun}</span>
           <div className="grid grid-cols-2 gap-3">
             <Segmented
               label="Discount type"

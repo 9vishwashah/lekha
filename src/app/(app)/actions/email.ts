@@ -9,9 +9,11 @@ import { invoiceLink } from "@/lib/server/invoices";
 import { getShareUrl } from "./ledgers";
 import { emailConfigured, isEmail, sendEmail } from "@/lib/email/send";
 import { balanceOwedEmail, invoiceEmail, paymentReminderEmail, receiptEmail } from "@/lib/email/templates";
+import { docWords } from "@/lib/domain/invoice";
 import { receiptFor } from "@/lib/invoices/receipt";
 import { appUrl } from "@/lib/env";
 import { toPaise } from "@/lib/domain/money";
+import { clientNetBalance } from "@/lib/server/client-balance";
 
 const uuid = z.string().uuid();
 
@@ -54,9 +56,8 @@ export async function sendClientReminder(contractorId: string, note?: string, ne
   }
   if (!isEmail(to)) return { ok: false, error: `Enter ${c.name}'s email address` };
 
-  const { data: bal, error: balError } = await ctx.db.rpc("client_balance", { p_contractor: id });
-  if (balError) return fail(balError);
-  const balance = toPaise(String(bal ?? 0));
+  // The same figure as the top of their page, including what they added in their own Lekha.
+  const balance = await clientNetBalance(ctx.db, ctx.workspace.id, ctx.userId, id);
   if (balance === 0n) return { ok: false, error: `You and ${c.name} are all square. Nothing to send.` };
   const limited = await ctx.db.rpc("note_client_reminder", { p_contractor: id, p_email: typed });
   if (limited.error) return fail(limited.error);
@@ -131,13 +132,13 @@ export async function emailInvoice(invoiceId: string, to?: string): Promise<Acti
     balance: total - toPaise(String(i.amount_received)),
     dueDate: i.due_date as string | null,
     url,
-    proforma: i.invoice_type === "proforma",
+    type: i.invoice_type as string,
   });
   const sent = await sendEmail(address, email, { replyTo: me.email, fromName: business, tag: "invoice", idempotencyKey: `invoice:${id}:${address}:${new Date().toISOString().slice(0, 13)}` });
   if (!sent.ok) return { ok: false, error: sent.error };
   await ctx.db.rpc("mark_invoice_shared", { p_invoice: id });
   revalidatePath(`/invoices/${id}`);
-  return { ok: true, message: `Invoice emailed to ${address}` };
+  return { ok: true, message: `${docWords(i.invoice_type as string).Noun} emailed to ${address}` };
 }
 
 /** "Email receipt": the thank-you receipt for one payment, with a link to its PDF. */

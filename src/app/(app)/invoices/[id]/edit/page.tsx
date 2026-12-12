@@ -5,6 +5,7 @@ import { getWorkspace } from "@/lib/server/context";
 import { clientLogos, getInvoice, getInvoiceSettings, listLibrary, listPaymentProfiles } from "@/lib/server/invoices";
 import { isUuid, listContractors, listLedgers } from "@/lib/server/queries";
 import { draftFromRow } from "@/lib/invoices/editor";
+import { docWords, isQuotation } from "@/lib/domain/invoice";
 import { PageHeader } from "@/components/ui/bits";
 import { InvoiceEditor } from "@/components/app/invoice/invoice-editor";
 
@@ -19,6 +20,8 @@ export default async function EditInvoice(props: PageProps<"/invoices/[id]/edit"
   // Drafts and issued invoices can be edited; a cancelled one cannot (duplicate it instead).
   if (data.invoice.status === "cancelled" || !ctx.canWrite) redirect(`/invoices/${id}`);
   const issued = data.invoice.status === "issued";
+  const quotation = isQuotation(data.invoice.invoice_type);
+  const { noun, Noun } = docWords(data.invoice.invoice_type);
   const [settings, profiles, clients, ledgers, library, logos] = await Promise.all([
     getInvoiceSettings(ctx.db, ctx.workspace.id, ctx.workspace.name),
     listPaymentProfiles(ctx.db, ctx.workspace.id),
@@ -30,13 +33,14 @@ export default async function EditInvoice(props: PageProps<"/invoices/[id]/edit"
   return (
     <div className="flex flex-col gap-4">
       <Link href={`/invoices/${id}`} className="inline-flex h-11 w-fit items-center gap-2 text-sm font-medium text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> {issued ? data.invoice.invoice_no ?? "Invoice" : "Draft details"}
+        <ArrowLeft className="size-4" /> {issued ? data.invoice.invoice_no ?? Noun : "Draft details"}
       </Link>
-      <PageHeader title={issued ? `Edit ${data.invoice.invoice_no ?? "invoice"}` : "Edit draft"}>
+      <PageHeader title={issued ? `Edit ${data.invoice.invoice_no ?? noun}` : quotation ? "Edit quotation" : "Edit draft"}>
         {issued && (
           <p className="mt-3 max-w-2xl text-ink-2">
-            The number, share link and payments stay. The ledger entry updates to the new total and date, and the change is on the invoice timeline.
-            To move it to another ledger, cancel it and issue a new one.
+            {quotation
+              ? "The number and share link stay, and your client sees the new version on the same link. An invoice already made from it does not change."
+              : "The number, share link and payments stay. The ledger entry updates to the new total and date, and the change is on the invoice timeline. To move it to another ledger, cancel it and issue a new one."}
           </p>
         )}
       </PageHeader>

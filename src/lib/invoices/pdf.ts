@@ -4,10 +4,10 @@ import fontkit from "@pdf-lib/fontkit";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { type Paise, formatINR } from "@/lib/domain/money";
-import { amountInWords } from "@/lib/domain/invoice";
+import { amountInWords, docWords } from "@/lib/domain/invoice";
 import { paymentModeLabel } from "@/lib/types";
 import { formatDate, formatDateLong } from "@/lib/domain/dates";
-import { TEMPLATE_STYLE, cellText, docColumns, metaRows, onColor, tint, totalRows, type InvoiceDoc } from "./doc";
+import { TEMPLATE_STYLE, cellText, docColumns, factRows, onColor, tint, totalRows, type InvoiceDoc } from "./doc";
 import { qrRuns } from "./qr";
 
 /**
@@ -105,6 +105,7 @@ export async function receiptPdf(inv: InvoiceDoc, receipt: ReceiptInfo): Promise
 }
 
 export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promise<Uint8Array> {
+  const words = docWords(inv.type);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const f = await fonts();
@@ -202,7 +203,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
   if (letterhead) {
     // The letterhead carries your name and contact details; only the invoice's own facts here.
     text(inv.heading, M, y - 20, inv.heading.length > 10 ? 16 : 20, bold, brand);
-    right(`${receipt ? "Receipt No." : "Invoice No."}: ${inv.number ?? "assigned when issued"}`, W - M, y - 9, 9, regular, MUTED);
+    right(`${receipt ? "Receipt No." : `${words.Noun} No.`}: ${inv.number ?? "assigned when issued"}`, W - M, y - 9, 9, regular, MUTED);
     right(`Date: ${formatDate(inv.date)}`, W - M, y - 22, 9, regular, MUTED);
     y -= 34;
     page.drawRectangle({ x: M, y: y - 2, width: usable, height: inv.template === "minimal" ? 0.6 : 1.6, color: inv.template === "minimal" ? RULE : brand });
@@ -256,14 +257,14 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
       y -= 21;
     }
     y -= 6;
-    let mx = tracked("INVOICE NO.", M, y, 6.8, bold, MUTED, 1.6);
+    let mx = tracked(`${words.Noun.toUpperCase()} NO.`, M, y, 6.8, bold, MUTED, 1.6);
     mx += 8;
     const no = inv.number ?? "Assigned when issued";
     text(no, mx, y, 9.5, bold);
-    const payText = [inv.paymentTerms ?? (inv.due ? `Due ${formatDate(inv.due)}` : null), inv.payment.upi ? "UPI" : inv.payment.bank ? "Bank transfer" : null].filter(Boolean).join(" · ");
+    const payText = [inv.paymentTerms ?? (inv.due ? `${words.due} ${formatDate(inv.due)}` : null), inv.payment.upi ? "UPI" : inv.payment.bank ? "Bank transfer" : null].filter(Boolean).join(" · ");
     if (payText) {
       const px = W * 0.54;
-      const after = tracked("PAYMENT", px, y, 6.8, bold, MUTED, 1.6);
+      const after = tracked(words.noun === "quotation" ? "TERMS" : "PAYMENT", px, y, 6.8, bold, MUTED, 1.6);
       text(payText, after + 8, y, 9.5, bold, inv.accent === "#eac119" ? brand : accent);
     }
     y -= 20;
@@ -316,7 +317,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
       right(inv.heading, W - M, startY - 22, inv.heading.length > 10 ? 18 : 24, bold, brand);
       let my = startY - 38;
       if (inv.number) {
-        right(`${receipt ? "Receipt No." : "Invoice No."}: ${inv.number}`, W - M, my, 9, regular, MUTED);
+        right(`${receipt ? "Receipt No." : `${words.Noun} No.`}: ${inv.number}`, W - M, my, 9, regular, MUTED);
         my -= 12;
       }
       right(`Date: ${formatDate(inv.date)}`, W - M, my, 9, regular, MUTED);
@@ -344,7 +345,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
           { label: "Against invoice", value: receipt.invoiceNo ?? "—" },
           { label: "Invoice date", value: formatDate(receipt.invoiceDate) },
         ]
-      : metaRows(inv).filter((r) => r.label !== "Invoice No." && r.label !== "Date");
+      : factRows(inv);
     const billW = facts.length ? usable * 0.58 : usable;
     const billText = billLines.flatMap((l) => wrapText(l, regular, body, billW - (style.panel ? 24 : 0)));
     const billH = 18 + 15 + billText.length * leading + (style.panel ? 16 : 0);
@@ -353,7 +354,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     if (style.panel) page.drawRectangle({ x: M, y: y - blockH, width: usable, height: blockH, color: PANEL });
     const pad = style.panel ? 12 : 0;
     let by = y - pad;
-    text(receipt ? "RECEIVED FROM" : "BILL TO", M + pad, by - 8, 7.5, bold, brand);
+    text(receipt ? "RECEIVED FROM" : words.billTo.toUpperCase(), M + pad, by - 8, 7.5, bold, brand);
     by -= 16;
     text(inv.client.name, M + pad, by - 10.5, 11, bold);
     by -= 16;
@@ -634,7 +635,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     text(`UPI ID: ${p.upi.id}`, M, y - 9, 9, bold);
     y -= 16;
   }
-  if (inv.digitalUrl) blocks.push({ code: vector(inv.digitalUrl), title: "DIGITAL COPY", lines: ["Scan to view or download this invoice."] });
+  if (inv.digitalUrl) blocks.push({ code: vector(inv.digitalUrl), title: "DIGITAL COPY", lines: [`Scan to view or download this ${words.noun}.`] });
   if (project && p.upi && blocks.length && blocks[0].title === "PAY BY UPI") {
     // One bordered card: a large payment QR with the details beside it, digital copy at the end.
     const h = 136;

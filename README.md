@@ -97,6 +97,7 @@ Optional sample data for a scratch database: `supabase/seed.sql` (instructions i
 
 Create invoices in Lekha (service, project, product, GST, proforma, custom) or upload one you already made, then share a secure link on WhatsApp. The client needs no account.
 
+- **Quotation → invoice → receipt.** A quotation (`/quotations`) uses the same editor, PDF and share link as an invoice, in its own number series (QT/…). It posts nothing and takes no payments; past its date it expires. `convert_quotation` makes its one invoice, the two stay linked, and each payment on the invoice gives a receipt.
 - **One payment, one record.** `invoice_payments` is the only place a payment lives. A confirmed payment posts one cash receipt to the linked ledger; issuing posts one non-cash receivable. Entries an invoice owns can only change from the invoice, so the two can never drift apart.
 - **No payment gateway.** UPI QR and bank details start a payment; they never prove one. Money is recorded by the issuer, or confirmed from the client's "I've made a payment" note.
 - **Public links** (`/invoice/<token>`) reach one issued invoice through narrow token-scoped functions. Revoking, rotating, expiring or cancelling stops access at once, including file downloads (enforced by a storage rule, with no service-role key).

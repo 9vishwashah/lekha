@@ -208,7 +208,7 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
         {ctx.canWrite && c.is_active && (
           <ClientEmail
             client={{ id: c.id, name: c.name, email: c.email, linked: Boolean(c.linked_user_id) }}
-            balance={String(overall)}
+            balance={String(together)}
             monthlyOn={emailState.monthly_statement}
             lastReminded={emailState.last_reminded_at}
             ready={emailConfigured()}

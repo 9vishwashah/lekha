@@ -3,8 +3,9 @@ import { useWallet, WalletSelect, type WalletOption } from "@/components/app/wal
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bell, CircleDollarSign, CopyPlus, FileUp, Link2, Mail, MessageCircle, MoreHorizontal, Pencil, XCircle } from "lucide-react";
+import { ArrowRight, Bell, CircleDollarSign, CopyPlus, FileUp, Link2, Mail, MessageCircle, MoreHorizontal, Pencil, XCircle } from "lucide-react";
 import { emailInvoice } from "@/app/(app)/actions/email";
+import { ConvertSheet } from "./convert";
 import { ReceiptSheet, type ReceiptContext, type ReceiptPayment } from "./receipt";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/bits";
@@ -34,7 +35,7 @@ import {
 import { ImagePicker } from "@/components/app/invoice/image-picker";
 import { configFor } from "@/lib/invoices/editor";
 import { onColor } from "@/lib/invoices/doc";
-import { REMINDER_LABEL, type ReminderStage, invoiceReminderMessage, invoiceShareMessage } from "@/lib/domain/invoice";
+import { REMINDER_LABEL, type ReminderStage, docWords, isQuotation, invoiceReminderMessage, invoiceShareMessage } from "@/lib/domain/invoice";
 import { formatINR, toDecimal, toPaise, tryPaise } from "@/lib/domain/money";
 import { formatDate, formatDateTime, relativeTime } from "@/lib/domain/dates";
 import { PAYMENT_MODES, paymentModeLabel } from "@/lib/types";
@@ -59,7 +60,7 @@ function useRun() {
 
 const newKey = () => crypto.randomUUID();
 
-export function DraftActions({ id }: { id: string }) {
+export function DraftActions({ id, list }: { id: string; list: string }) {
   const { pending, run, router } = useRun();
   return (
     <>
@@ -81,7 +82,7 @@ export function DraftActions({ id }: { id: string }) {
         variant="ghost"
         disabled={pending}
         onClick={() => {
-          if (window.confirm("Delete this draft? This cannot be undone.")) run(() => deleteDraft(id), () => router.push("/invoices"));
+          if (window.confirm("Delete this draft? This cannot be undone.")) run(() => deleteDraft(id), () => router.push(list));
         }}
       >
         Delete draft
@@ -93,7 +94,9 @@ export function DraftActions({ id }: { id: string }) {
 interface InvoiceInfo {
   id: string;
   no: string;
-  proforma: boolean;
+  type: string;
+  /** A quotation with no invoice yet. */
+  canConvert: boolean;
   open: boolean;
   balance: string;
   total: string;
@@ -128,9 +131,10 @@ export function InvoiceActions({
 }) {
   const { pending, run, router } = useRun();
   const [receipt, setReceipt] = useState<ReceiptPayment | null>(null);
-  const [sheet, setSheet] = useState<"pay" | "remind" | "cancel" | "amend" | "email" | null>(autoOpen === "pay" || autoOpen === "remind" || autoOpen === "cancel" ? autoOpen : null);
+  const [sheet, setSheet] = useState<"pay" | "remind" | "cancel" | "amend" | "email" | "convert" | null>(autoOpen === "pay" || (autoOpen === "convert" && v.canConvert) || autoOpen === "remind" || autoOpen === "cancel" ? autoOpen : null);
   const close = () => setSheet(null);
-  const share = url ? invoiceShareMessage({ clientName: v.clientName, business: v.business, invoiceNo: v.no, total: toPaise(v.total), dueDate: v.due, url, proforma: v.proforma }) : "";
+  const { noun } = docWords(v.type);
+  const share = url ? invoiceShareMessage({ clientName: v.clientName, business: v.business, invoiceNo: v.no, total: toPaise(v.total), dueDate: v.due, url, type: v.type }) : "";
 
   return (
     <>
@@ -140,12 +144,17 @@ export function InvoiceActions({
             <CircleDollarSign className="size-5" /> Record payment
           </Button>
         )}
+        {v.canConvert && (
+          <Button size="lg" className="h-14" onClick={() => setSheet("convert")}>
+            Create invoice <ArrowRight className="size-5" />
+          </Button>
+        )}
         {url ? (
           <a href={whatsappLink(share, whatsappNumber(v.phone))} target="_blank" rel="noopener noreferrer" onClick={() => void markShared(v.id)} className="inline-flex h-14 items-center justify-center gap-2 rounded-full bg-green px-6 font-semibold text-white">
             <MessageCircle className="size-5" /> Share on WhatsApp
           </a>
         ) : (
-          <p className="rounded-2xl bg-mustard/30 p-3 text-[14px] font-medium">Sharing is off. Create a link below to send this invoice.</p>
+          <p className="rounded-2xl bg-mustard/30 p-3 text-[14px] font-medium">Sharing is off. Create a link below to send this {noun}.</p>
         )}
         {url && (
           <Button
@@ -178,7 +187,7 @@ export function InvoiceActions({
                     setSheet("email");
                   }}
                 >
-                  <Mail className="size-[18px]" /> Email invoice
+                  <Mail className="size-[18px]" /> Email {noun}
                 </MenuItem>
               )}
               {v.open && url && (
@@ -197,7 +206,7 @@ export function InvoiceActions({
                   router.push(`/invoices/${v.id}/edit`);
                 }}
               >
-                <Pencil className="size-[18px]" /> Edit invoice
+                <Pencil className="size-[18px]" /> Edit {noun}
               </MenuItem>
               <MenuItem
                 onSelect={() => {
@@ -205,7 +214,7 @@ export function InvoiceActions({
                   setSheet("amend");
                 }}
               >
-                <Pencil className="size-[18px]" /> Quick edit: notes or due date
+                <Pencil className="size-[18px]" /> Quick edit: notes or {isQuotation(v.type) ? "validity" : "due date"}
               </MenuItem>
               <MenuItem
                 onSelect={() => {
@@ -221,7 +230,7 @@ export function InvoiceActions({
               >
                 <CopyPlus className="size-[18px]" /> Duplicate
               </MenuItem>
-              {v.proforma && (
+              {v.type === "proforma" && (
                 <MenuItem
                   onSelect={() => {
                     c();
@@ -242,7 +251,7 @@ export function InvoiceActions({
                   setSheet("cancel");
                 }}
               >
-                <XCircle className="size-[18px]" /> Cancel invoice
+                <XCircle className="size-[18px]" /> Cancel {noun}
               </MenuItem>
             </>
           )}
@@ -250,6 +259,7 @@ export function InvoiceActions({
       </div>
 
       {sheet === "pay" && <PaymentSheet v={v} today={today} onClose={close} onRecorded={setReceipt} />}
+      {sheet === "convert" && <ConvertSheet id={v.id} no={v.no} clientName={v.clientName} total={v.total} onClose={close} />}
       {sheet === "email" && <EmailInvoiceSheet v={v} onClose={close} />}
       {receipt && (
         <ReceiptSheet
@@ -408,11 +418,11 @@ function EmailInvoiceSheet({ v, onClose }: { v: InvoiceInfo; onClose: () => void
   const { pending, run } = useRun();
   const [to, setTo] = useState(v.email ?? "");
   return (
-    <Sheet open onClose={onClose} title={`Email ${v.no}`} description="Your client gets the invoice with a button to view, download and pay. Replies come to your email.">
+    <Sheet open onClose={onClose} title={`Email ${v.no}`} description={`Your client gets the ${docWords(v.type).noun} with a button to view${isQuotation(v.type) ? " and download" : ", download and pay"}. Replies come to your email.`}>
       <div className="flex flex-col gap-4 pb-2">
         <Field label="Client email">{(p) => <Input {...p} type="email" value={to} onChange={(e) => setTo(e.target.value)} maxLength={200} autoComplete="email" />}</Field>
         <Button size="lg" disabled={pending || !to.trim()} onClick={() => run(() => emailInvoice(v.id, to), onClose)}>
-          <Mail className="size-4" /> {pending ? "Sending…" : "Send invoice email"}
+          <Mail className="size-4" /> {pending ? "Sending…" : `Send ${docWords(v.type).noun} email`}
         </Button>
       </div>
     </Sheet>
@@ -427,12 +437,13 @@ function AmendSheet({ v, onClose }: { v: InvoiceInfo; onClose: () => void }) {
   const [showQr, setShowQr] = useState(v.showQr);
   const [claims, setClaims] = useState(v.allowClaims);
   const [history, setHistory] = useState(v.showHistory);
+  const quotation = isQuotation(v.type);
   return (
     <Sheet
       open
       onClose={onClose}
-      title="Amend invoice"
-      description="Amounts and the invoice number stay locked. Every change is on the timeline."
+      title={`Amend ${docWords(v.type).noun}`}
+      description="Amounts and the number stay as they are. Every change is on the timeline."
       footer={
         <Button size="lg" className="w-full" disabled={pending} onClick={() => run(() => amendInvoice(v.id, { due_date: due, notes, terms, show_digital_qr: showQr, allow_payment_claims: claims, show_payment_history: history }), onClose)}>
           Save
@@ -440,12 +451,12 @@ function AmendSheet({ v, onClose }: { v: InvoiceInfo; onClose: () => void }) {
       }
     >
       <div className="flex flex-col gap-4 pb-1">
-        <Field label="Due date">{(p) => <DateInput {...p} value={due} onChange={setDue} />}</Field>
+        <Field label={quotation ? "Valid until" : "Due date"}>{(p) => <DateInput {...p} value={due} onChange={setDue} />}</Field>
         <Field label="Notes" optional>{(p) => <Textarea {...p} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={3000} />}</Field>
         <Field label="Terms" optional>{(p) => <Textarea {...p} value={terms} onChange={(e) => setTerms(e.target.value)} maxLength={3000} />}</Field>
         <Checkbox label="Digital-copy QR on the PDF" checked={showQr} onChange={(e) => setShowQr(e.target.checked)} />
-        <Checkbox label="Let the client say they have paid" checked={claims} onChange={(e) => setClaims(e.target.checked)} />
-        <Checkbox label="Show payments received to the client" checked={history} onChange={(e) => setHistory(e.target.checked)} />
+        {!quotation && <Checkbox label="Let the client say they have paid" checked={claims} onChange={(e) => setClaims(e.target.checked)} />}
+        {!quotation && <Checkbox label="Show payments received to the client" checked={history} onChange={(e) => setHistory(e.target.checked)} />}
       </div>
     </Sheet>
   );
@@ -454,11 +465,11 @@ function AmendSheet({ v, onClose }: { v: InvoiceInfo; onClose: () => void }) {
 function CancelSheet({ v, pending, run, onClose }: { v: InvoiceInfo; pending: boolean; run: (fn: () => Promise<Result>, after?: () => void) => void; onClose: () => void }) {
   const [reason, setReason] = useState("");
   return (
-    <Sheet open onClose={onClose} title="Cancel this invoice?" description="The number stays used, the receivable is reversed in the ledger, and the link stops working.">
+    <Sheet open onClose={onClose} title={`Cancel this ${docWords(v.type).noun}?`} description={isQuotation(v.type) ? "The number stays used and the link stops working." : "The number stays used, the receivable is reversed in the ledger, and the link stops working."}>
       <div className="flex flex-col gap-4 pb-2">
         <Field label="Reason">{(p) => <Input {...p} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />}</Field>
         <Button variant="danger" size="lg" disabled={pending || !reason.trim()} onClick={() => run(() => cancelInvoice(v.id, reason), onClose)}>
-          Cancel invoice
+          Cancel {docWords(v.type).noun}
         </Button>
       </div>
     </Sheet>
@@ -605,8 +616,10 @@ export function ClientPagePanel({
   profiles,
   config,
   title: initialTitle,
+  type,
 }: {
   id: string;
+  type: string;
   title: string;
   issued: boolean;
   mode: DocumentMode;
@@ -624,6 +637,7 @@ export function ClientPagePanel({
   const [title, setTitle] = useState(initialTitle);
   const [profile, setProfile] = useState(config.none ? "none" : (config.profile_id ?? ""));
   const shown = card ?? fallback;
+  const { noun, Noun } = docWords(type);
 
   const save = () => {
     const chosen = profiles.find((p) => p.id === profile);
@@ -633,7 +647,7 @@ export function ClientPagePanel({
 
   return (
     <div className="flex flex-col gap-4 rounded-[24px] bg-surface p-5 ring-1 ring-inset ring-line/70">
-      <Field label="Invoice title" optional hint="Shown on the client page and in the WhatsApp preview. Amounts stay locked.">
+      <Field label={`${Noun} title`} optional hint="Shown on the client page and in the WhatsApp preview. Amounts stay locked.">
         {(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />}
       </Field>
 
@@ -643,15 +657,15 @@ export function ClientPagePanel({
           <label key={m.value} className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
             <input type="radio" name="document-mode" checked={mode === m.value} onChange={() => setMode(m.value)} className="mt-0.5 size-5 shrink-0 accent-[#1d1d1b]" />
             <span className="flex flex-col">
-              <span className="text-[15px] font-medium">{m.label}</span>
-              <span className="text-[13px] text-ink-3">{m.hint}</span>
+              <span className="text-[15px] font-medium">{m.label.replace("invoice", noun)}</span>
+              <span className="text-[13px] text-ink-3">{m.hint.replace("invoice", noun)}</span>
             </span>
           </label>
         ))}
-        {mode !== "lekha" && !hasDocument && <p className="rounded-2xl bg-mustard/30 p-3 text-[14px] font-medium">Attach your invoice under Documents first.</p>}
+        {mode !== "lekha" && !hasDocument && <p className="rounded-2xl bg-mustard/30 p-3 text-[14px] font-medium">Attach your {noun} under Documents first.</p>}
       </fieldset>
 
-      {issued && (
+      {issued && !isQuotation(type) && (
         <Field label="Payment details" hint="Saved in Invoice settings. Leave on default to use your default profile.">
           {(p) => (
             <Select {...p} value={profile} onChange={(e) => setProfile(e.target.value)}>
@@ -672,7 +686,7 @@ export function ClientPagePanel({
         <div className="flex items-center gap-3">
           <input type="color" aria-label="Card colour" value={shown} onChange={(e) => setCard(e.target.value)} className="h-12 w-20 rounded-[var(--radius-field)] bg-white p-1 ring-1 ring-inset ring-line" />
           <div className="flex h-12 min-w-0 flex-1 items-center rounded-2xl px-4 text-[15px] font-semibold" style={{ background: shown, color: onColor(shown) }}>
-            Amount due
+            {isQuotation(type) ? "Quoted total" : "Amount due"}
           </div>
           {card && (
             <Button size="sm" variant="ghost" onClick={() => setCard(null)}>

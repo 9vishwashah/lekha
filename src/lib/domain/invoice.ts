@@ -148,7 +148,7 @@ export function amountInWords(paise: Paise): string {
 // ---------------------------------------------------------------------------------------------
 // Status
 // ---------------------------------------------------------------------------------------------
-export type InvoiceStatus = "draft" | "issued" | "sent" | "viewed" | "partial" | "paid" | "overdue" | "cancelled";
+export type InvoiceStatus = "draft" | "issued" | "sent" | "viewed" | "partial" | "paid" | "overdue" | "cancelled" | "accepted" | "expired";
 
 export const STATUS_LABEL: Record<InvoiceStatus, string> = {
   draft: "Draft",
@@ -159,6 +159,8 @@ export const STATUS_LABEL: Record<InvoiceStatus, string> = {
   paid: "Paid",
   overdue: "Overdue",
   cancelled: "Cancelled",
+  accepted: "Accepted",
+  expired: "Expired",
 };
 
 export const STATUS_TONE: Record<InvoiceStatus, "neutral" | "in" | "out" | "warn" | "ink"> = {
@@ -170,6 +172,8 @@ export const STATUS_TONE: Record<InvoiceStatus, "neutral" | "in" | "out" | "warn
   paid: "in",
   overdue: "out",
   cancelled: "neutral",
+  accepted: "in",
+  expired: "warn",
 };
 
 export interface StatusFields {
@@ -180,16 +184,22 @@ export interface StatusFields {
   due_date: string | null;
   sent_at: string | null;
   first_viewed_at: string | null;
+  /** Quotations: an invoice has been made from it. */
+  accepted?: boolean;
 }
 
 /** Mirrors app.invoice_status(). A paid invoice is never overdue; a cancelled one is never owed. */
 export function invoiceStatus(i: StatusFields, today: string): InvoiceStatus {
   if (i.status === "cancelled") return "cancelled";
   if (i.status === "draft") return "draft";
+  if (i.invoice_type === "quotation") {
+    if (i.accepted) return "accepted";
+    if (i.due_date && i.due_date < today) return "expired";
+  }
   const grand = toPaise(i.grand_total);
   const received = toPaise(i.amount_received);
   if (grand > 0n && received >= grand) return "paid";
-  if (i.invoice_type !== "proforma" && i.due_date && i.due_date < today) return "overdue";
+  if (!isEstimate(i.invoice_type) && i.due_date && i.due_date < today) return "overdue";
   if (received > 0n) return "partial";
   if (i.first_viewed_at) return "viewed";
   if (i.sent_at) return "sent";
@@ -204,9 +214,10 @@ export const balanceOf = (i: { grand_total: string | number; amount_received: st
 // ---------------------------------------------------------------------------------------------
 // Types and templates
 // ---------------------------------------------------------------------------------------------
-export type InvoiceType = "service" | "product" | "gst" | "project" | "proforma" | "custom";
+export type InvoiceType = "service" | "product" | "gst" | "project" | "proforma" | "custom" | "quotation";
 export type TemplateKey = "modern" | "minimal" | "project" | "classic" | "tax" | "compact";
 
+/** Types you can pick when making an invoice. A quotation is its own document, with its own page. */
 export const INVOICE_TYPES: { value: InvoiceType; label: string; hint: string; template: TemplateKey }[] = [
   { value: "service", label: "Service invoice", hint: "Consulting, design, maintenance, professional fees", template: "classic" },
   { value: "project", label: "Project / deliverables", hint: "Numbered deliverables, links and milestones", template: "project" },
@@ -225,9 +236,20 @@ export const TEMPLATES: { value: TemplateKey; label: string; hint: string }[] = 
   { value: "compact", label: "Compact", hint: "Fits more on one page" },
 ];
 
-export const documentTitle = (type: string) => (type === "gst" ? "TAX INVOICE" : type === "proforma" ? "PROFORMA INVOICE" : "INVOICE");
+export const documentTitle = (type: string) => (type === "gst" ? "TAX INVOICE" : type === "proforma" ? "PROFORMA INVOICE" : type === "quotation" ? "QUOTATION" : "INVOICE");
 
-export const invoiceTypeLabel = (type: string) => INVOICE_TYPES.find((t) => t.value === type)?.label ?? "Invoice";
+export const isQuotation = (type: string) => type === "quotation";
+
+/** A price, not a debt: never posted, never overdue, takes no payments. */
+export const isEstimate = (type: string) => type === "proforma" || type === "quotation";
+
+/** The words that differ between a quotation and an invoice, for the app, the PDF and the client. */
+export const docWords = (type: string) =>
+  isQuotation(type)
+    ? { noun: "quotation", Noun: "Quotation", due: "Valid until", billTo: "Prepared for", list: "/quotations", listLabel: "Quotations" }
+    : { noun: "invoice", Noun: "Invoice", due: "Due", billTo: "Bill to", list: "/invoices", listLabel: "Invoices" };
+
+export const invoiceTypeLabel = (type: string) => isQuotation(type) ? "Quotation" : INVOICE_TYPES.find((t) => t.value === type)?.label ?? "Invoice";
 
 /** "2026-27" for a date. Mirrors app.fy_label(), which numbers the real invoices. */
 export function fyLabel(date: string, startMonth = 4) {
@@ -274,11 +296,28 @@ export function upiLink(p: { id: string; payee?: string | null; amount?: Paise |
   return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
 }
 
-export function invoiceShareMessage(p: { clientName: string; business: string; invoiceNo: string; total: Paise; dueDate?: string | null; url: string; proforma?: boolean }) {
+export function invoiceShareMessage(p: { clientName: string; business: string; invoiceNo: string; total: Paise; dueDate?: string | null; url: string; type?: string }) {
+  if (p.type && isQuotation(p.type)) {
+    return [
+      `Hi ${p.clientName},`,
+      "",
+      `Please find your quotation from ${p.business}.`,
+      "",
+      `Quotation No: ${p.invoiceNo}`,
+      `Amount: ${formatINR(p.total)}`,
+      ...(p.dueDate ? [`Valid until: ${formatDateShort(p.dueDate)}`] : []),
+      "",
+      "You can view and download it here:",
+      "",
+      p.url,
+      "",
+      "Reply here to go ahead, or if you would like any changes.",
+    ].join("\n");
+  }
   return [
     `Hi ${p.clientName},`,
     "",
-    `Please find your ${p.proforma ? "proforma invoice" : "invoice"} from ${p.business}.`,
+    `Please find your ${p.type === "proforma" ? "proforma invoice" : "invoice"} from ${p.business}.`,
     "",
     `Invoice No: ${p.invoiceNo}`,
     `Amount: ${formatINR(p.total)}`,

@@ -3,7 +3,7 @@ import { IntentLink } from "@/components/app/intent-link";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BookOpenCheck, ArrowLeftRight, BookOpen, ChartColumn, FileText, Home, Plus, Receipt, Settings, Share2, UsersRound, Wallet, Ellipsis, ArrowUpRight, ArrowDownLeft, Repeat } from "lucide-react";
+import { BookOpenCheck, ArrowLeftRight, BookOpen, ChartColumn, FilePenLine, FileText, Home, Plus, Receipt, Settings, Share2, UsersRound, Wallet, Ellipsis, ArrowUpRight, ArrowDownLeft, Repeat } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Sheet } from "@/components/ui/sheet";
 
@@ -11,6 +11,7 @@ const PRIMARY = [
   { href: "/dashboard", label: "Home", icon: Home },
   { href: "/ledgers", label: "Ledgers", icon: BookOpen },
   { href: "/contractors", label: "Client Accounts", icon: UsersRound },
+  { href: "/quotations", label: "Quotations", icon: FilePenLine },
   { href: "/invoices", label: "Invoices", icon: FileText },
   { href: "/expenses", label: "Expenses", icon: Receipt },
   { href: "/advances", label: "Advances", icon: Wallet },
@@ -24,6 +25,7 @@ const QUICK_ADD = [
   { href: "/entries/new?tab=received", label: "Received", hint: "From someone who owes you, borrowed, or income", icon: ArrowDownLeft },
   { href: "/entries/new?tab=book", label: "Book entry", hint: "A bill, or someone paid for you. No money moves", icon: Receipt },
   { href: "/entries/new?tab=transfer", label: "Transfer", hint: "Between cash and bank", icon: Repeat },
+  { href: "/quotations/new", label: "Quotation", hint: "Send a price, then turn it into an invoice", icon: FilePenLine },
   { href: "/invoices/new", label: "Invoice", hint: "Bill a client and share it on WhatsApp", icon: FileText },
   { href: "/ledgers?add=entry", label: "Ledger entry", hint: "Straight into one ledger", icon: ArrowLeftRight },
   { href: "/advances/new", label: "Advance", hint: "Money given ahead of work", icon: Wallet },
@@ -131,7 +133,7 @@ export function BottomNav({ hasWorkspace, showShared }: { hasWorkspace: boolean;
       <span className="sr-only">{label}</span>
     </IntentLink>
   );
-  const moreActive = ["/invoices", "/expenses", "/advances", "/reports", "/settings", "/shared"].some((h) => isActive(pathname, h));
+  const moreActive = ["/quotations", "/invoices", "/expenses", "/advances", "/reports", "/settings", "/shared"].some((h) => isActive(pathname, h));
   return (
     <>
       <nav

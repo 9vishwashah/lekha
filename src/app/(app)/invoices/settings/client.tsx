@@ -58,6 +58,7 @@ export function InvoiceSettingsScreen({ settings, profiles, library, canEdit, in
         default_payment_terms: str("default_payment_terms"), default_terms: str("default_terms"), default_notes: str("default_notes"), default_footer: str("default_footer"),
         default_profile_id: form.default_profile_id ?? "",
         card_color: form.card_color ?? "",
+        quotation_prefix: form.quotation_prefix ?? "QT", quotation_valid_days: form.quotation_valid_days ?? 15,
         show_digital_qr: form.show_digital_qr, round_off: form.round_off, allow_payment_claims: form.allow_payment_claims, show_payment_history: form.show_payment_history,
       });
       if (!res.ok) return void toast.error(res.error);
@@ -177,6 +178,10 @@ export function InvoiceSettingsScreen({ settings, profiles, library, canEdit, in
                   </Select>
                 )}
               </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Quotation prefix" hint="Quotations count from 1">{(p) => <Input {...p} value={form.quotation_prefix ?? "QT"} onChange={(e) => set({ quotation_prefix: e.target.value })} maxLength={20} />}</Field>
+                <Field label="Quotation valid for" hint="Days">{(p) => <Input {...p} type="number" min={0} max={365} value={form.quotation_valid_days ?? 15} onChange={(e) => set({ quotation_valid_days: Number(e.target.value) || 0 })} />}</Field>
+              </div>
               <Field label="Default days to pay">{(p) => <Input {...p} type="number" min={0} max={365} value={form.default_due_days} onChange={(e) => set({ default_due_days: Number(e.target.value) || 0 })} />}</Field>
               <Field label="Default payment terms" optional>{(p) => <Input {...p} value={str("default_payment_terms")} onChange={(e) => set({ default_payment_terms: e.target.value })} maxLength={200} />}</Field>
               <Field label="Default terms and conditions" optional>{(p) => <Textarea {...p} value={str("default_terms")} onChange={(e) => set({ default_terms: e.target.value })} maxLength={3000} />}</Field>

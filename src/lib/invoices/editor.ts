@@ -1,5 +1,5 @@
 import type { InvoiceItemRow, InvoiceRow, InvoiceSettings, PaymentConfig, PaymentProfile } from "@/lib/server/invoices";
-import { INVOICE_TYPES } from "@/lib/domain/invoice";
+import { INVOICE_TYPES, isQuotation } from "@/lib/domain/invoice";
 import type { DraftForm, PaymentSnapshot } from "./doc";
 
 /** The editor's state: the document fields plus what only the record needs. */
@@ -35,14 +35,15 @@ export function configFor(profile: PaymentProfile | undefined): PaymentConfig {
 }
 
 export function blankDraft(type: string, s: InvoiceSettings, profiles: PaymentProfile[], today: string): EditorState {
-  const known = INVOICE_TYPES.find((t) => t.value === type) ?? INVOICE_TYPES[0];
+  const quotation = isQuotation(type);
+  const known = quotation ? { value: "quotation" as const, template: s.template ?? "modern" } : (INVOICE_TYPES.find((t) => t.value === type) ?? INVOICE_TYPES[0]);
   const profile = profiles.find((p) => p.id === s.default_profile_id) ?? profiles[0];
   return {
     invoice_type: known.value,
     invoice_no: "",
     title: "",
     invoice_date: today,
-    due_date: addDays(today, s.default_due_days),
+    due_date: addDays(today, quotation ? (s.quotation_valid_days ?? 15) : s.default_due_days),
     payment_terms: s.default_payment_terms ?? "",
     template: known.value === "service" || known.value === "custom" ? (s.template ?? known.template) : known.template,
     contractor_id: "",
@@ -60,7 +61,8 @@ export function blankDraft(type: string, s: InvoiceSettings, profiles: PaymentPr
     client_state: "",
     client_country: "India",
     place_of_supply: s.state_code ?? "",
-    gst_enabled: known.value === "gst",
+    // A quotation shows GST when you charge it, so the client sees the price they will pay.
+    gst_enabled: known.value === "gst" || (quotation && Boolean(s.gst_registered)),
     discount_kind: "amount",
     discount_value: "",
     charge_label: "",

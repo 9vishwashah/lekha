@@ -126,22 +126,24 @@ export function monthlySummaryEmail(p: { name: string | null; workspace: string;
 }
 
 /** 5. An invoice sent by email, with the link to view, download and pay. */
-export function invoiceEmail(p: { business: string; sender: string; clientName: string; invoiceNo: string; total: Paise; balance: Paise; dueDate?: string | null; url: string; proforma?: boolean }): Email {
-  const label = p.proforma ? "Proforma invoice" : "Invoice";
+export function invoiceEmail(p: { business: string; sender: string; clientName: string; invoiceNo: string; total: Paise; balance: Paise; dueDate?: string | null; url: string; type?: string }): Email {
+  const quotation = p.type === "quotation";
+  const label = quotation ? "Quotation" : p.type === "proforma" ? "Proforma invoice" : "Invoice";
+  const until = p.dueDate ? formatDateShort(p.dueDate) : null;
   const { html, text } = renderEmail({
-    preheader: `${label} ${p.invoiceNo} · ${rupees(p.balance)} due${p.dueDate ? ` by ${formatDateShort(p.dueDate)}` : ""}`,
+    preheader: quotation ? `${label} ${p.invoiceNo} · ${rupees(p.total)}${until ? `, valid until ${until}` : ""}` : `${label} ${p.invoiceNo} · ${rupees(p.balance)} due${until ? ` by ${until}` : ""}`,
     from: `from ${p.business}`,
     tone: "lavender",
     kicker: `${label} ${p.invoiceNo} · ${p.business}`,
     amount: rupees(p.balance),
-    headline: p.dueDate ? `due by ${formatDateShort(p.dueDate)}` : "amount due",
-    paragraphs: [`Hi ${first(p.clientName)},`, `Please find your ${label.toLowerCase()} from ${p.business}. You can view it, download the PDF and pay from the link below.`],
+    headline: quotation ? (until ? `valid until ${until}` : "quoted total") : until ? `due by ${until}` : "amount due",
+    paragraphs: [`Hi ${first(p.clientName)},`, `Please find your ${label.toLowerCase()} from ${p.business}. ${quotation ? "You can view it and download the PDF from the link below. Reply to this email to go ahead, or if you would like any changes." : "You can view it, download the PDF and pay from the link below."}`],
     rows: [
       { label: `${label} no.`, value: p.invoiceNo },
       { label: "Total", value: rupees(p.total) },
       ...(p.balance !== p.total ? [{ label: "Still due", value: rupees(p.balance), tone: "out" as const }] : []),
     ],
-    button: { label: "View & pay invoice", url: p.url },
+    button: { label: quotation ? "View quotation" : "View & pay invoice", url: p.url },
     footer: `Sent by ${p.sender} from ${p.business} using Lekha. Reply to this email to reach them directly.`,
   });
   return { subject: `${label} ${p.invoiceNo} from ${p.business} · ${rupees(p.balance)}`, html, text };

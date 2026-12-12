@@ -1,7 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- logos and signatures are small public images */
 import { formatINR } from "@/lib/domain/money";
 import { formatDate, formatDateLong } from "@/lib/domain/dates";
-import { TEMPLATE_STYLE, cellText, docColumns, metaRows, onColor, tint, totalRows, type InvoiceDoc } from "@/lib/invoices/doc";
+import { docWords } from "@/lib/domain/invoice";
+import { TEMPLATE_STYLE, cellText, docColumns, factRows, onColor, tint, totalRows, type InvoiceDoc } from "@/lib/invoices/doc";
 import { qrPath } from "@/lib/invoices/qr";
 
 export function QrCode({ value, size = 96, className }: { value: string; size?: number; className?: string }) {
@@ -25,7 +26,8 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
   const cols = docColumns(doc);
   const weight = cols.reduce((a, c) => a + c.weight, 0);
   const totals = totalRows(doc);
-  const facts = metaRows(doc).filter((r) => r.label !== "Invoice No." && r.label !== "Date");
+  const facts = factRows(doc);
+  const words = docWords(doc.type);
   const body = style.dense ? "text-[12px]" : "text-[13px]";
   const p = doc.payment;
   const contact = [doc.seller.phone, doc.seller.email].filter(Boolean).join(" · ");
@@ -62,7 +64,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             {doc.heading}
           </div>
           <div className="text-right text-[12px] text-[#5f5c52]">
-            <div>Invoice No.: <span className="font-semibold text-[#1d1d1b]">{doc.number ?? "assigned when issued"}</span></div>
+            <div>{words.Noun} No.: <span className="font-semibold text-[#1d1d1b]">{doc.number ?? "assigned when issued"}</span></div>
             <div>Date: <span className="font-semibold text-[#1d1d1b]">{formatDate(doc.date)}</span></div>
           </div>
         </header>
@@ -101,14 +103,14 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
           <h2 className="mt-4 text-center text-[22px] font-semibold">{doc.title ? `${doc.heading === "INVOICE" ? "Invoice" : doc.heading} - ${doc.title}` : doc.heading}</h2>
           <div className="mt-3 flex justify-between gap-4 text-[12px]">
             <span>
-              <span className="mr-2 text-[9px] font-semibold tracking-[0.2em] text-[#5f5c52]">INVOICE NO.</span>
+              <span className="mr-2 text-[9px] font-semibold tracking-[0.2em] text-[#5f5c52]">{words.Noun.toUpperCase()} NO.</span>
               <span className="font-semibold">{doc.number ?? "Assigned when issued"}</span>
             </span>
             {(doc.paymentTerms || doc.due || p.upi) && (
               <span className="w-[46%]">
-                <span className="mr-2 text-[9px] font-semibold tracking-[0.2em] text-[#5f5c52]">PAYMENT</span>
+                <span className="mr-2 text-[9px] font-semibold tracking-[0.2em] text-[#5f5c52]">{words.noun === "quotation" ? "TERMS" : "PAYMENT"}</span>
                 <span className="font-semibold" style={{ color: linkColor }}>
-                  {[doc.paymentTerms ?? (doc.due ? `Due ${formatDate(doc.due)}` : null), p.upi ? "UPI" : p.bank ? "Bank transfer" : null].filter(Boolean).join(" · ")}
+                  {[doc.paymentTerms ?? (doc.due ? `${words.due} ${formatDate(doc.due)}` : null), p.upi ? "UPI" : p.bank ? "Bank transfer" : null].filter(Boolean).join(" · ")}
                 </span>
               </span>
             )}
@@ -150,7 +152,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             <div className="text-[30px] font-semibold leading-none" style={{ color: doc.brand }}>
               {doc.heading}
             </div>
-            <div className="mt-2 text-[12px] text-[#5f5c52]">Invoice No.: {doc.number ?? "assigned when issued"}</div>
+            <div className="mt-2 text-[12px] text-[#5f5c52]">{words.Noun} No.: {doc.number ?? "assigned when issued"}</div>
             <div className="text-[12px] text-[#5f5c52]">Date: {formatDate(doc.date)}</div>
           </div>
         </header>
@@ -167,7 +169,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
         <section className="flex justify-between gap-6" style={style.panel ? { background: PANEL, padding: 16 } : undefined}>
           <div className="min-w-0 whitespace-pre-line">
             <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
-              BILL TO
+              {words.billTo.toUpperCase()}
             </div>
             <div className="mt-1 text-[15px] font-semibold">{doc.client.name}</div>
             <div className="leading-snug">
@@ -322,7 +324,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
                   <div className="text-[10px] font-semibold tracking-wide" style={panelLabel}>
                     DIGITAL COPY
                   </div>
-                  <div className="text-[12px]">Scan to view or download this invoice.</div>
+                  <div className="text-[12px]">Scan to view or download this {words.noun}.</div>
                 </div>
               </div>
             )}

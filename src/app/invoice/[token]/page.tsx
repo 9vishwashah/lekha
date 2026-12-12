@@ -3,12 +3,12 @@ import type { Metadata } from "next";
 import { Check, Download, Eye, Mail, MessageCircle, Phone } from "lucide-react";
 import { allow, clientKey } from "@/lib/server/rate-limit";
 import { loadInvoiceCard, loadPublicInvoice, publicDoc } from "@/lib/server/invoices";
-import { STATUS_LABEL, type InvoiceStatus, invoiceTypeLabel } from "@/lib/domain/invoice";
+import { STATUS_LABEL, type InvoiceStatus, docWords, invoiceTypeLabel, isEstimate, isQuotation } from "@/lib/domain/invoice";
 import { formatINR, toDecimal, toPaise } from "@/lib/domain/money";
 import { formatDate, todayISO } from "@/lib/domain/dates";
 import { paymentModeLabel } from "@/lib/types";
 import { brandUrl, totalRows, onColor } from "@/lib/invoices/doc";
-import { whatsappNumber } from "@/lib/whatsapp";
+import { whatsappLink, whatsappNumber } from "@/lib/whatsapp";
 import { cardVersion } from "@/lib/invoices/card";
 import { OG_SIZE } from "@/lib/invoices/doc";
 import { appUrl } from "@/lib/env";
@@ -28,8 +28,9 @@ export async function generateMetadata(props: PageProps<"/invoice/[token]">): Pr
   const card = await loadInvoiceCard(token);
   if (!card) return base;
   const business = card.business ?? "Lekha";
-  const title = card.title ? `${card.title} · ${business}` : `Invoice ${card.invoice_no} from ${business}`;
-  const description = `Invoice ${card.invoice_no} from ${business} for ${formatINR(toPaise(card.amount))}. View it with payment details.`;
+  const { Noun } = docWords(card.invoice_type);
+  const title = card.title ? `${card.title} · ${business}` : `${Noun} ${card.invoice_no} from ${business}`;
+  const description = `${Noun} ${card.invoice_no} from ${business} for ${formatINR(toPaise(card.amount))}. ${isQuotation(card.invoice_type) ? "View or download it." : "View it with payment details."}`;
   const images = [{ url: `${appUrl()}/invoice/${token}/card?v=${cardVersion(card)}`, width: OG_SIZE.width, height: OG_SIZE.height, type: "image/png", alt: title }];
   return { ...base, title, description, openGraph: { title, description, siteName: business, type: "website", images }, twitter: { card: "summary_large_image", title, description, images } };
 }
@@ -65,6 +66,8 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
   const status = invoice.status as InvoiceStatus;
   const paid = status === "paid";
   const proforma = doc.type === "proforma";
+  const quotation = isQuotation(doc.type);
+  const words = docWords(doc.type);
   const card = invoice.card_color ?? doc.brand;
   const on = onColor(card);
   const clientLogo = brandUrl(invoice.client.logo_path);
@@ -78,7 +81,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
   const documentOnly = mode === "uploaded" && Boolean(original);
   const supporting = invoice.files.filter((f) => f.role !== "original");
   const phone = whatsappNumber(doc.seller.phone);
-  const canClaim = invoice.allow_payment_claims && !paid && !proforma;
+  const canClaim = invoice.allow_payment_claims && !paid && !isEstimate(doc.type);
   const hasDetails = p.upi || p.bank || p.cash || p.cheque || p.other || p.instructions;
 
   return (
@@ -110,11 +113,12 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             <span className="display text-2xl font-extrabold">Thank you!</span>
           </div>
         )}
-        <div className={paid ? "mt-4 text-[15px] font-semibold" : "mt-8 text-[15px] font-semibold"}>{paid ? "Paid in full" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
+        <div className={paid ? "mt-4 text-[15px] font-semibold" : "mt-8 text-[15px] font-semibold"}>{paid ? "Paid in full" : quotation ? "Quoted total" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
         <div className="num display text-[3.2rem] font-extrabold leading-none sm:text-7xl">{formatINR(paid ? doc.grand : doc.balance)}</div>
         <div className="mt-2 text-[14px] opacity-80">
-          {paid ? "Your receipts are below" : doc.due ? `${status === "overdue" ? "Was due" : "Due"} ${formatDate(doc.due)}` : `Dated ${formatDate(doc.date)}`}
+          {paid ? "Your receipts are below" : doc.due ? `${quotation ? (status === "expired" ? "Was valid until" : "Valid until") : status === "overdue" ? "Was due" : "Due"} ${formatDate(doc.due)}` : `Dated ${formatDate(doc.date)}`}
         </div>
+        {!quotation && (
         <dl className="mt-6 grid grid-cols-3 gap-3 border-t pt-4 text-[13px]" style={{ borderColor: `${on}33` }}>
           <div>
             <dt className="opacity-75">Total</dt>
@@ -129,20 +133,31 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             <dd className="num font-semibold">{formatINR(doc.balance)}</dd>
           </div>
         </dl>
+        )}
       </section>
 
       <div className="grid gap-2 sm:grid-cols-2">
         {original && mode !== "lekha" && (
           viewable ? (
             <a href={`${fileHref}?view=1`} target="_blank" rel="noopener noreferrer" className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-semibold text-surface">
-              <Eye className="size-4" /> {original.mime_type === "application/pdf" ? "View PDF" : "View invoice"}
+              <Eye className="size-4" /> {original.mime_type === "application/pdf" ? "View PDF" : `View ${words.noun}`}
             </a>
           ) : (
-            <DownloadButton href={fileHref} label="Download invoice" primary />
+            <DownloadButton href={fileHref} label={`Download ${words.noun}`} primary />
           )
         )}
-        {mode !== "uploaded" && <DownloadButton href={`/api/invoice/${token}/pdf`} label={mode === "both" ? "Download summary PDF" : "Download invoice PDF"} primary={mode === "lekha" || !original} />}
+        {mode !== "uploaded" && <DownloadButton href={`/api/invoice/${token}/pdf`} label={mode === "both" ? "Download summary PDF" : `Download ${words.noun} PDF`} primary={mode === "lekha" || !original} />}
         {original && mode === "lekha" && <DownloadButton href={fileHref} label="Download attached document" />}
+        {quotation && phone && status !== "accepted" && status !== "expired" && (
+          <a
+            href={whatsappLink(`Hi, we would like to go ahead with quotation ${doc.number} for ${formatINR(doc.grand)}.`, phone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-green px-5 text-[15px] font-semibold text-white"
+          >
+            <MessageCircle className="size-4" /> Go ahead on WhatsApp
+          </a>
+        )}
         {canClaim && <ClaimButton token={token} balance={toDecimal(doc.balance)} today={today} />}
       </div>
 
@@ -150,7 +165,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
         <p className="rounded-3xl bg-mustard/30 p-4 text-[15px] font-medium">Your payment note is waiting for the business to confirm it.</p>
       )}
 
-      <Section title="Billed to">
+      <Section title={quotation ? words.billTo : "Billed to"}>
         <div className="flex items-center gap-4">
           {clientLogo && <img src={clientLogo} alt="" className="size-20 shrink-0 rounded-2xl bg-white object-contain p-2 ring-1 ring-inset ring-line sm:size-24" />}
           <div className="min-w-0">
@@ -162,12 +177,12 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-[14px]">
           <div>
-            <dt className="text-ink-3">Invoice date</dt>
+            <dt className="text-ink-3">{words.Noun} date</dt>
             <dd className="font-medium">{formatDate(doc.date)}</dd>
           </div>
           {doc.due && (
             <div>
-              <dt className="text-ink-3">Due date</dt>
+              <dt className="text-ink-3">{quotation ? words.due : "Due date"}</dt>
               <dd className="font-medium">{formatDate(doc.due)}</dd>
             </div>
           )}

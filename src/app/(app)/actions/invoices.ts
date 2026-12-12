@@ -16,6 +16,7 @@ const issues = (e: z.ZodError) => Object.fromEntries(e.issues.map((i) => [i.path
 
 const refresh = (id?: string) => {
   revalidatePath("/invoices");
+  revalidatePath("/quotations");
   if (id) revalidatePath(`/invoices/${id}`);
 };
 
@@ -55,6 +56,8 @@ const settingsSchema = z.object({
   allow_payment_claims: z.boolean(),
   show_payment_history: z.boolean(),
   card_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).or(z.literal("")).optional(),
+  quotation_prefix: z.string().trim().min(1, "Add a prefix").max(20),
+  quotation_valid_days: z.coerce.number().int().min(0).max(365),
 });
 
 export async function saveInvoiceSettings(input: z.input<typeof settingsSchema>): Promise<ActionResult> {
@@ -65,6 +68,8 @@ export async function saveInvoiceSettings(input: z.input<typeof settingsSchema>)
   if (error) return fail(error);
   const color = await ctx.db.rpc("set_invoice_card_color", { p_workspace: ctx.workspace.id, p_color: parsed.data.card_color ?? "" });
   if (color.error) return fail(color.error);
+  const quotation = await ctx.db.rpc("set_quotation_settings", { p_workspace: ctx.workspace.id, p_prefix: parsed.data.quotation_prefix, p_valid_days: parsed.data.quotation_valid_days });
+  if (quotation.error) return fail(quotation.error);
   revalidatePath("/invoices", "layout");
   return { ok: true, message: "Invoice settings saved" };
 }
@@ -181,7 +186,7 @@ const itemSchema = z.object({
 const draftSchema = z.object({
   id: z.string().optional(),
   source: z.enum(["native", "uploaded"]).optional(),
-  invoice_type: z.enum(["service", "product", "gst", "project", "proforma", "custom"]),
+  invoice_type: z.enum(["service", "product", "gst", "project", "proforma", "custom", "quotation"]),
   invoice_no: z.string().trim().max(60).optional(),
   title: z.string().trim().max(200).optional(),
   invoice_date: isoDate,
@@ -270,7 +275,7 @@ export async function editIssuedInvoice(input: DraftInput): Promise<ActionResult
   }
   refresh(data as string);
   revalidatePath("/ledgers", "layout");
-  return { ok: true, data: { id: data as string }, message: "Invoice updated" };
+  return { ok: true, data: { id: data as string }, message: "Updated" };
 }
 
 /** Saves the colour read from the client's logo (the client page's banner). */
@@ -303,6 +308,16 @@ export async function duplicateInvoice(id: string, type?: string): Promise<Actio
   return { ok: true, data: { id: data as string }, message: type ? "Converted to a draft invoice" : "Duplicated as a new draft" };
 }
 
+/** The client said yes: makes the invoice from a quotation (or returns the one already made). */
+export async function convertQuotation(id: string): Promise<ActionResult<{ id: string }>> {
+  await requireUser();
+  const db = await userDb();
+  const { data, error } = await db.rpc("convert_quotation", { p_id: uuid.parse(id) });
+  if (error) return fail(error);
+  refresh(id);
+  return { ok: true, data: { id: data as string }, message: "Invoice created from the quotation" };
+}
+
 /** Quick way to give a new client a ledger, so their invoices and receipts have somewhere to post. */
 export async function createClientLedger(contractorId: string, name: string): Promise<ActionResult<{ id: string; name: string }>> {
   const ctx = await getWorkspace();
@@ -327,7 +342,7 @@ export async function issueInvoice(id: string): Promise<ActionResult<{ invoiceNo
   if (error) return fail(error);
   refresh(id);
   revalidatePath("/ledgers", "layout");
-  return { ok: true, data: { invoiceNo: (data as { invoice_no: string }).invoice_no, url: await invoiceShareUrl(token) }, message: "Invoice issued" };
+  return { ok: true, data: { invoiceNo: (data as { invoice_no: string }).invoice_no, url: await invoiceShareUrl(token) }, message: "Issued" };
 }
 
 const amendSchema = z.object({
@@ -348,7 +363,7 @@ export async function amendInvoice(id: string, input: z.input<typeof amendSchema
   const { error } = await db.rpc("amend_issued_invoice", { p_id: uuid.parse(id), p: parsed.data });
   if (error) return fail(error);
   refresh(id);
-  return { ok: true, message: "Updated. The change is on the invoice timeline." };
+  return { ok: true, message: "Updated. The change is on the timeline." };
 }
 
 const lookSchema = z.object({
@@ -386,7 +401,7 @@ export async function cancelInvoice(id: string, reason: string): Promise<ActionR
   if (error) return fail(error);
   refresh(id);
   revalidatePath("/ledgers", "layout");
-  return { ok: true, message: "Invoice cancelled. Its link no longer opens." };
+  return { ok: true, message: "Cancelled. Its link no longer opens." };
 }
 
 const paymentSchema = z.object({
