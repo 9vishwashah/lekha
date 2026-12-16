@@ -262,6 +262,7 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
           </tbody>
         </table>
 
+        {!doc.layout.hideTotal && (
         <section data-flow className="flex flex-col items-end gap-1">
           {totals.map((r) => (
             <div key={r.label} className="flex w-[42%] justify-between px-2">
@@ -281,7 +282,8 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             </div>
           )}
         </section>
-        <p data-flow className="text-[11px] text-[#5f5c52]">Amount in words: {doc.words}</p>
+        )}
+        {!doc.layout.hideTotal && <p data-flow className="text-[11px] text-[#5f5c52]">Amount in words: {doc.words}</p>}
         {doc.notes && (
           <div className="text-[12px] text-[#5f5c52]">
             {doc.notes.split("\n").map((line, i) => (

@@ -228,6 +228,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             </li>
           ))}
         </ul>
+        {!doc.layout.hideTotal && (
         <dl className="mt-2 flex flex-col gap-1 border-t border-line pt-3 text-[15px]">
           {totalRows(doc).map((r) => (
             <div key={r.label} className="flex justify-between">
@@ -240,7 +241,8 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             <dd className="num">{formatINR(doc.grand)}</dd>
           </div>
         </dl>
-        <p className="mt-1 text-[13px] text-ink-3">{doc.words}</p>
+        )}
+        {!doc.layout.hideTotal && <p className="mt-1 text-[13px] text-ink-3">{doc.words}</p>}
       </Section>
       )}
 

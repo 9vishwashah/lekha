@@ -467,7 +467,8 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
 
   const summary = totalRows(inv);
   const bandH = style.total === "band" ? 34 : 24;
-  const totalsH = summary.length * 16 + bandH + 32;
+  const showTotal = !inv.layout.hideTotal;
+  const totalsH = showTotal ? summary.length * 16 + bandH + 32 : 0;
 
   inv.items.forEach((item, idx) => {
     const cells = cols.map((c, i) => {
@@ -527,6 +528,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
   // -------------------------------------------------------------------------------------------
   // Totals: kept together
   // -------------------------------------------------------------------------------------------
+  if (showTotal) {
   ensure(totalsH);
   const col2 = usable * 0.42;
   for (const r of summary) {
@@ -550,6 +552,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     ensure(14);
     right(`Received ${formatINR(inv.received)}  ·  Balance ${formatINR(inv.balance)}`, W - M - cellPad, y - 9, 9, bold);
     y -= 14;
+  }
   }
   y -= 8;
 

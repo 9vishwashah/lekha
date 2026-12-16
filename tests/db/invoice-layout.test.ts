@@ -50,3 +50,17 @@ describe("invoice layout", () => {
     expect(pub.layout.letterhead).toBe(`${ws}/head.jpg`);
   });
 });
+
+describe("hiding the total", () => {
+  it("is kept by set_invoice_layout, and only when turned on", async () => {
+    const { createDb, rpc, as } = await import("./harness");
+    const db = await createDb();
+    const ws = await rpc<string>(db, "user_hide", "public.create_workspace($1, $2, $3)", ["H", "Owner", null]);
+    const id = await rpc<string>(db, "user_hide", "public.save_invoice($1::jsonb)", [JSON.stringify({ workspace_id: ws, invoice_type: "service", invoice_date: "2026-12-16", client_name: "C", items: [{ name: "X", quantity: "1", rate: "10" }] })]);
+    const layout = async () => (await as(db, "user_hide", (q) => q<{ layout: Record<string, unknown> }>("select layout from public.invoices where id = $1", [id])))[0].layout;
+    await rpc(db, "user_hide", "public.set_invoice_layout($1, $2::jsonb)", [id, JSON.stringify({ hide_total: true })]);
+    expect(await layout()).toEqual({ hide_total: true });
+    await rpc(db, "user_hide", "public.set_invoice_layout($1, $2::jsonb)", [id, JSON.stringify({ hide_total: false })]);
+    expect(await layout()).toEqual({});
+  });
+});

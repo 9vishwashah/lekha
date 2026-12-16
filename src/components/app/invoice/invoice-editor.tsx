@@ -674,6 +674,12 @@ function TotalsStep({ form, set, doc, gst }: StepProps & { doc: ReturnType<typeo
           </Field>
         )}
         <Checkbox label="Round the total to the nearest rupee" checked={form.round_off} onChange={(e) => set({ round_off: e.target.checked })} />
+        <Checkbox
+          label={`Show the total on the ${docWords(form.invoice_type).noun}`}
+          hint="Turn off to show only the lines and their amounts: no subtotal, tax, grand total or amount in words. Your books still use the total."
+          checked={!form.layout?.hide_total}
+          onChange={(e) => set({ layout: { ...form.layout, hide_total: !e.target.checked } })}
+        />
       </Card>
       <section className="rounded-[var(--radius-card)] bg-ink p-5 text-seashell">
         <dl className="flex flex-col gap-1.5 text-[15px]">

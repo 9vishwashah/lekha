@@ -109,6 +109,8 @@ export interface InvoiceLayout {
   top?: number;
   bottom?: number;
   columns?: ColumnOverrides;
+  /** Leave the subtotal, tax, grand total and amount in words off the document. */
+  hide_total?: boolean;
 }
 
 export interface DocLayout {
@@ -118,6 +120,8 @@ export interface DocLayout {
   top: number;
   bottom: number;
   columns: ColumnOverrides;
+  /** The totals block is left off. The lines and their amounts still show. */
+  hideTotal: boolean;
 }
 
 export const LETTERHEAD_DEFAULTS = { top: 18, bottom: 10 };
@@ -129,6 +133,7 @@ export function docLayout(l: InvoiceLayout | null | undefined): DocLayout {
     top: letterhead ? (l?.top ?? LETTERHEAD_DEFAULTS.top) / 100 : 0,
     bottom: letterhead ? (l?.bottom ?? LETTERHEAD_DEFAULTS.bottom) / 100 : 0,
     columns: l?.columns ?? {},
+    hideTotal: Boolean(l?.hide_total),
   };
 }
 

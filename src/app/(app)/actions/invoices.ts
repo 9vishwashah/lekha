@@ -228,6 +228,7 @@ const draftSchema = z.object({
       top: z.number().min(0).max(45).optional(),
       bottom: z.number().min(0).max(35).optional(),
       columns: z.record(z.string(), z.object({ label: z.string().trim().max(30).optional(), hidden: z.boolean().optional() })).optional(),
+      hide_total: z.boolean().optional(),
     })
     .optional(),
 });
