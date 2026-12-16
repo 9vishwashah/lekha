@@ -132,7 +132,7 @@ export default async function QuotationsPage(props: PageProps<"/quotations">) {
                 canWrite={ctx.canWrite}
                 canPay={false}
                 canConvert={r.status === "issued" && !r.accepted}
-                message={{ clientName: r.client_name ?? "there", invoiceNo: r.invoice_no ?? "", total: r.grand_total, dueDate: r.due_date, phone: r.client_phone, type: r.invoice_type, business: ctx.workspace.name }}
+                message={{ clientName: r.client_name ?? "there", invoiceNo: r.invoice_no ?? "", total: r.grand_total, dueDate: r.due_date, phone: r.client_phone, type: r.invoice_type, hideTotal: Boolean(r.layout?.hide_total), business: ctx.workspace.name }}
               />
             </li>
           ))}

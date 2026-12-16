@@ -296,7 +296,9 @@ export function upiLink(p: { id: string; payee?: string | null; amount?: Paise |
   return `upi://pay?${q.toString().replace(/\+/g, "%20")}`;
 }
 
-export function invoiceShareMessage(p: { clientName: string; business: string; invoiceNo: string; total: Paise; dueDate?: string | null; url: string; type?: string }) {
+/** `hideTotal`: the invoice's total is hidden, so the message leaves the amount out too. */
+export function invoiceShareMessage(p: { clientName: string; business: string; invoiceNo: string; total: Paise; dueDate?: string | null; url: string; type?: string; hideTotal?: boolean }) {
+  const amount = p.hideTotal ? [] : [`Amount: ${formatINR(p.total)}`];
   if (p.type && isQuotation(p.type)) {
     return [
       `Hi ${p.clientName},`,
@@ -304,7 +306,7 @@ export function invoiceShareMessage(p: { clientName: string; business: string; i
       `Please find your quotation from ${p.business}.`,
       "",
       `Quotation No: ${p.invoiceNo}`,
-      `Amount: ${formatINR(p.total)}`,
+      ...amount,
       ...(p.dueDate ? [`Valid until: ${formatDateShort(p.dueDate)}`] : []),
       "",
       "You can view and download it here:",
@@ -320,7 +322,7 @@ export function invoiceShareMessage(p: { clientName: string; business: string; i
     `Please find your ${p.type === "proforma" ? "proforma invoice" : "invoice"} from ${p.business}.`,
     "",
     `Invoice No: ${p.invoiceNo}`,
-    `Amount: ${formatINR(p.total)}`,
+    ...amount,
     ...(p.dueDate ? [`Due Date: ${formatDateShort(p.dueDate)}`] : []),
     "",
     "You can view, download and access payment details through the link below:",

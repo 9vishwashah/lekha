@@ -111,7 +111,7 @@ export async function emailInvoice(invoiceId: string, to?: string): Promise<Acti
   const id = uuid.parse(invoiceId);
   const { data: i } = await ctx.db
     .from("invoices")
-    .select("id, status, invoice_no, invoice_type, client_name, client_contact, client_email, grand_total, amount_received, due_date, seller_snapshot")
+    .select("id, status, invoice_no, invoice_type, client_name, client_contact, client_email, grand_total, amount_received, due_date, seller_snapshot, layout")
     .eq("id", id)
     .maybeSingle();
   if (!i) return { ok: false, error: "Invoice not found" };
@@ -133,6 +133,7 @@ export async function emailInvoice(invoiceId: string, to?: string): Promise<Acti
     dueDate: i.due_date as string | null,
     url,
     type: i.invoice_type as string,
+    hideTotal: Boolean((i.layout as { hide_total?: boolean } | null)?.hide_total),
   });
   const sent = await sendEmail(address, email, { replyTo: me.email, fromName: business, tag: "invoice", idempotencyKey: `invoice:${id}:${address}:${new Date().toISOString().slice(0, 13)}` });
   if (!sent.ok) return { ok: false, error: sent.error };

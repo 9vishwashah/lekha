@@ -112,6 +112,8 @@ interface InvoiceInfo {
   allowClaims: boolean;
   showHistory: boolean;
   wallets: WalletOption[];
+  /** The total is hidden on the document, so messages leave it out too. */
+  hideTotal: boolean;
 }
 
 export function InvoiceActions({
@@ -134,7 +136,7 @@ export function InvoiceActions({
   const [sheet, setSheet] = useState<"pay" | "remind" | "cancel" | "amend" | "email" | "convert" | null>(autoOpen === "pay" || (autoOpen === "convert" && v.canConvert) || autoOpen === "remind" || autoOpen === "cancel" ? autoOpen : null);
   const close = () => setSheet(null);
   const { noun } = docWords(v.type);
-  const share = url ? invoiceShareMessage({ clientName: v.clientName, business: v.business, invoiceNo: v.no, total: toPaise(v.total), dueDate: v.due, url, type: v.type }) : "";
+  const share = url ? invoiceShareMessage({ clientName: v.clientName, business: v.business, invoiceNo: v.no, total: toPaise(v.total), dueDate: v.due, url, type: v.type, hideTotal: v.hideTotal }) : "";
 
   return (
     <>

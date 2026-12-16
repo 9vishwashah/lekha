@@ -21,7 +21,7 @@ export interface EditorState extends DraftForm {
 
 export type EditorItem = DraftForm["items"][number];
 
-export const blankItem = (): EditorItem => ({ name: "", description: "", reference_url: "", sku: "", hsn: "", quantity: "1", unit: "", rate: "", discount_percent: "", tax_rate: "" });
+export const blankItem = (): EditorItem => ({ name: "", description: "", reference_url: "", sku: "", hsn: "", quantity: "1", unit: "", rate: "", discount_percent: "", tax_rate: "", section: "" });
 
 const addDays = (date: string, days: number) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -130,6 +130,7 @@ export function draftFromRow(i: InvoiceRow, items: InvoiceItemRow[]): EditorStat
           rate: String(x.rate),
           discount_percent: zeroEmpty(x.discount_percent),
           tax_rate: zeroEmpty(x.tax_rate),
+          section: text(x.section),
         }))
       : [blankItem()],
     payment_config: i.payment_config ?? {},

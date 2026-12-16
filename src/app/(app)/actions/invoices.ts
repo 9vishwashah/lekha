@@ -181,6 +181,7 @@ const itemSchema = z.object({
   rate: money,
   discount_percent: numberText,
   tax_rate: numberText,
+  section: z.string().trim().max(60, "Keep section names under 60 characters").optional(),
 });
 
 const draftSchema = z.object({
@@ -229,6 +230,7 @@ const draftSchema = z.object({
       bottom: z.number().min(0).max(35).optional(),
       columns: z.record(z.string(), z.object({ label: z.string().trim().max(30).optional(), hidden: z.boolean().optional() })).optional(),
       hide_total: z.boolean().optional(),
+      section_totals: z.boolean().optional(),
     })
     .optional(),
 });

@@ -16,6 +16,7 @@ export interface ShareInfo {
   phone: string | null;
   type: string;
   business: string;
+  hideTotal?: boolean;
 }
 
 /** Opens WhatsApp with the invoice message. The link is fetched on tap; it is never in the page. */
@@ -27,7 +28,7 @@ export async function shareOnWhatsApp(id: string, s: ShareInfo) {
     win?.close();
     return void toast.error(`This ${docWords(s.type).noun} has no live link. Create a new one from its page.`);
   }
-  const text = invoiceShareMessage({ clientName: s.clientName, business: s.business, invoiceNo: s.invoiceNo, total: toPaise(s.total), dueDate: s.dueDate, url, type: s.type });
+  const text = invoiceShareMessage({ clientName: s.clientName, business: s.business, invoiceNo: s.invoiceNo, total: toPaise(s.total), dueDate: s.dueDate, url, type: s.type, hideTotal: s.hideTotal });
   const href = whatsappLink(text, whatsappNumber(s.phone));
   if (win) win.location.href = href;
   else window.location.href = href;

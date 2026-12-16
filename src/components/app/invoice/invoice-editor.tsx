@@ -14,7 +14,7 @@ import { INVOICE_TYPES, TEMPLATES, docWords, invoiceShareMessage, isEstimate, is
 import { GST_STATES } from "@/lib/domain/india";
 import { formatINR } from "@/lib/domain/money";
 import { formatDate } from "@/lib/domain/dates";
-import { docFromDraft, totalRows } from "@/lib/invoices/doc";
+import { docFromDraft, docGroups, totalRows } from "@/lib/invoices/doc";
 import { ColumnsCard, LetterheadCard } from "./layout-editor";
 import { type EditorState, blankItem, configFor, previewPayment } from "@/lib/invoices/editor";
 import type { InvoiceSettings, LibraryItem, PaymentConfig, PaymentProfile } from "@/lib/server/invoices";
@@ -33,6 +33,9 @@ interface ClientOption {
   address: string | null;
   logo_path: string | null;
 }
+
+/** Offered in the Section box; anything else can be typed. */
+const SECTION_IDEAS = ["One time", "Monthly", "Quarterly", "Half-yearly", "Yearly"];
 
 const STEPS = ["Details", "Client", "Items", "Totals", "Notes", "Payment", "Preview"] as const;
 type Step = (typeof STEPS)[number];
@@ -127,7 +130,7 @@ export function InvoiceEditor({
     });
 
   const message = issued
-    ? invoiceShareMessage({ clientName: form.client_contact || form.client_name, business: doc.seller.name, invoiceNo: issued.no, total: doc.grand, dueDate: form.due_date, url: issued.url, type: form.invoice_type })
+    ? invoiceShareMessage({ clientName: form.client_contact || form.client_name, business: doc.seller.name, invoiceNo: issued.no, total: doc.grand, dueDate: form.due_date, url: issued.url, type: form.invoice_type, hideTotal: Boolean(form.layout?.hide_total) })
     : "";
 
   return (
@@ -529,6 +532,11 @@ function ItemsStep({
   return (
     <div className="flex flex-col gap-3">
       <ColumnsCard form={form} set={set} doc={doc} />
+      <datalist id="invoice-sections">
+        {[...new Set([...form.items.map((x) => x.section?.trim()).filter(Boolean), ...SECTION_IDEAS])].map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
       {errors.items && <p className="font-medium text-out">{errors.items}</p>}
       {form.items.map((item, i) => (
         <section key={i} className="flex flex-col gap-3 rounded-[var(--radius-card)] bg-surface p-4 ring-1 ring-inset ring-line/70">
@@ -543,6 +551,9 @@ function ItemsStep({
               <IconButton label="Delete line" disabled={form.items.length === 1} onClick={() => set({ items: form.items.filter((_, n) => n !== i) })} icon={Trash2} />
             </span>
           </div>
+          <Field label="Section" optional hint={i === 0 ? "Group lines under a heading such as One time or Quarterly. Lines with the same section show together." : undefined} error={errors[`items.${i}.section`]}>
+            {(p) => <Input {...p} list="invoice-sections" value={item.section ?? ""} onChange={(e) => update(i, { section: e.target.value })} maxLength={60} placeholder="None" autoComplete="off" />}
+          </Field>
           <Field label={named("item", project ? "Deliverable" : product ? "Product" : "Service or item")} error={errors[`items.${i}.name`]}>
             {(p) => <Input {...p} value={item.name} onChange={(e) => update(i, { name: e.target.value })} maxLength={300} />}
           </Field>
@@ -637,6 +648,7 @@ function IconButton({ label, icon: Icon, onClick, disabled }: { label: string; i
 }
 
 function TotalsStep({ form, set, doc, gst }: StepProps & { doc: ReturnType<typeof docFromDraft>; gst: boolean }) {
+  const named = docGroups(doc).filter((g): g is typeof g & { name: string } => Boolean(g.name));
   return (
     <>
       <Card>
@@ -680,6 +692,14 @@ function TotalsStep({ form, set, doc, gst }: StepProps & { doc: ReturnType<typeo
           checked={!form.layout?.hide_total}
           onChange={(e) => set({ layout: { ...form.layout, hide_total: !e.target.checked } })}
         />
+        {named.length > 0 && (
+          <Checkbox
+            label="Show a total for each section"
+            hint={`Under ${named.map((g) => g.name).join(", ")}. Works with the grand total on or off.`}
+            checked={Boolean(form.layout?.section_totals)}
+            onChange={(e) => set({ layout: { ...form.layout, section_totals: e.target.checked } })}
+          />
+        )}
       </Card>
       <section className="rounded-[var(--radius-card)] bg-ink p-5 text-seashell">
         <dl className="flex flex-col gap-1.5 text-[15px]">
@@ -695,6 +715,17 @@ function TotalsStep({ form, set, doc, gst }: StepProps & { doc: ReturnType<typeo
           <span className="num display text-3xl font-extrabold">{formatINR(doc.grand)}</span>
         </div>
         <p className="mt-1 text-[13px] opacity-75">{doc.words}</p>
+        {named.length > 0 && (
+          <dl className="mt-3 flex flex-col gap-1 border-t border-white/15 pt-3 text-[15px]">
+            {named.map((g) => (
+              <div key={g.name} className="flex justify-between">
+                <dt className="opacity-75">{g.name}</dt>
+                <dd className="num">{formatINR(g.total)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {form.layout?.hide_total && <p className="mt-2 text-[13px] opacity-75">Only you see the grand total{named.length > 0 && form.layout?.section_totals ? "; your client sees the section totals" : ""}.</p>}
       </section>
     </>
   );

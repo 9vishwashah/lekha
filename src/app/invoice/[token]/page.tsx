@@ -7,7 +7,7 @@ import { STATUS_LABEL, type InvoiceStatus, docWords, invoiceTypeLabel, isEstimat
 import { formatINR, toDecimal, toPaise } from "@/lib/domain/money";
 import { formatDate, todayISO } from "@/lib/domain/dates";
 import { paymentModeLabel } from "@/lib/types";
-import { brandUrl, totalRows, onColor } from "@/lib/invoices/doc";
+import { brandUrl, docGroups, sectionTotals, totalRows, onColor } from "@/lib/invoices/doc";
 import { whatsappLink, whatsappNumber } from "@/lib/whatsapp";
 import { cardVersion } from "@/lib/invoices/card";
 import { OG_SIZE } from "@/lib/invoices/doc";
@@ -30,7 +30,8 @@ export async function generateMetadata(props: PageProps<"/invoice/[token]">): Pr
   const business = card.business ?? "Lekha";
   const { Noun } = docWords(card.invoice_type);
   const title = card.title ? `${card.title} · ${business}` : `${Noun} ${card.invoice_no} from ${business}`;
-  const description = `${Noun} ${card.invoice_no} from ${business} for ${formatINR(toPaise(card.amount))}. ${isQuotation(card.invoice_type) ? "View or download it." : "View it with payment details."}`;
+  const amount = card.amount === null ? "" : ` for ${formatINR(toPaise(card.amount))}`;
+  const description = `${Noun} ${card.invoice_no} from ${business}${amount}. ${isQuotation(card.invoice_type) ? "View or download it." : "View it with payment details."}`;
   const images = [{ url: `${appUrl()}/invoice/${token}/card?v=${cardVersion(card)}`, width: OG_SIZE.width, height: OG_SIZE.height, type: "image/png", alt: title }];
   return { ...base, title, description, openGraph: { title, description, siteName: business, type: "website", images }, twitter: { card: "summary_large_image", title, description, images } };
 }
@@ -82,6 +83,9 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
   const supporting = invoice.files.filter((f) => f.role !== "original");
   const phone = whatsappNumber(doc.seller.phone);
   const canClaim = invoice.allow_payment_claims && !paid && !isEstimate(doc.type);
+  // A quotation with its total hidden shows its section totals (if chosen) instead of one figure.
+  const quietTotal = quotation && doc.layout.hideTotal;
+  const sections = sectionTotals(doc);
   const hasDetails = p.upi || p.bank || p.cash || p.cheque || p.other || p.instructions;
 
   return (
@@ -113,8 +117,23 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             <span className="display text-2xl font-extrabold">Thank you!</span>
           </div>
         )}
+        {quietTotal ? (
+          sections.length > 0 && (
+            <dl className="mt-8 flex flex-col gap-2">
+              {sections.map((s) => (
+                <div key={s.name} className="flex items-baseline justify-between gap-4">
+                  <dt className="text-[15px] font-semibold">{s.name}</dt>
+                  <dd className="num display text-3xl font-extrabold leading-none sm:text-4xl">{formatINR(s.total)}</dd>
+                </div>
+              ))}
+            </dl>
+          )
+        ) : (
+          <>
         <div className={paid ? "mt-4 text-[15px] font-semibold" : "mt-8 text-[15px] font-semibold"}>{paid ? "Paid in full" : quotation ? "Quoted total" : proforma ? "Estimated total" : doc.received > 0n ? "Balance due" : "Amount due"}</div>
         <div className="num display text-[3.2rem] font-extrabold leading-none sm:text-7xl">{formatINR(paid ? doc.grand : doc.balance)}</div>
+          </>
+        )}
         <div className="mt-2 text-[14px] opacity-80">
           {paid ? "Your receipts are below" : doc.due ? `${quotation ? (status === "expired" ? "Was valid until" : "Valid until") : status === "overdue" ? "Was due" : "Due"} ${formatDate(doc.due)}` : `Dated ${formatDate(doc.date)}`}
         </div>
@@ -150,7 +169,7 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
         {original && mode === "lekha" && <DownloadButton href={fileHref} label="Download attached document" />}
         {quotation && phone && status !== "accepted" && status !== "expired" && (
           <a
-            href={whatsappLink(`Hi, we would like to go ahead with quotation ${doc.number} for ${formatINR(doc.grand)}.`, phone)}
+            href={whatsappLink(`Hi, we would like to go ahead with quotation ${doc.number}${doc.layout.hideTotal ? "" : ` for ${formatINR(doc.grand)}`}.`, phone)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-green px-5 text-[15px] font-semibold text-white"
@@ -213,8 +232,11 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
 
       {!documentOnly && (
       <Section title={doc.type === "project" ? "Deliverables" : doc.type === "custom" ? "Details" : invoiceTypeLabel(doc.type)}>
+        {docGroups(doc).map((g) => (
+        <div key={g.name ?? ""} className="[&+&]:mt-4">
+        {g.name && <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-ink-2">{g.name}</h3>}
         <ul className="divide-y divide-line">
-          {doc.items.map((i) => (
+          {g.items.map((i) => (
             <li key={i.n} className="flex items-start justify-between gap-4 py-3 first:pt-0">
               <div className="min-w-0">
                 <div className="font-semibold">{i.name}</div>
@@ -228,6 +250,14 @@ export default async function PublicInvoice(props: PageProps<"/invoice/[token]">
             </li>
           ))}
         </ul>
+        {g.name && doc.layout.sectionTotals && (
+          <div className="flex justify-between border-t border-line pt-2 text-[15px] font-semibold">
+            <span>{g.name} total</span>
+            <span className="num">{formatINR(g.total)}</span>
+          </div>
+        )}
+        </div>
+        ))}
         {!doc.layout.hideTotal && (
         <dl className="mt-2 flex flex-col gap-1 border-t border-line pt-3 text-[15px]">
           {totalRows(doc).map((r) => (

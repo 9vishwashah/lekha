@@ -7,7 +7,7 @@ import { type Paise, formatINR } from "@/lib/domain/money";
 import { amountInWords, docWords } from "@/lib/domain/invoice";
 import { paymentModeLabel } from "@/lib/types";
 import { formatDate, formatDateLong } from "@/lib/domain/dates";
-import { TEMPLATE_STYLE, cellText, docColumns, factRows, onColor, tint, totalRows, type InvoiceDoc } from "./doc";
+import { TEMPLATE_STYLE, cellText, docColumns, docGroups, factRows, onColor, tint, totalRows, type DocItem, type InvoiceDoc } from "./doc";
 import { qrRuns } from "./qr";
 
 /**
@@ -470,7 +470,7 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
   const showTotal = !inv.layout.hideTotal;
   const totalsH = showTotal ? summary.length * 16 + bandH + 32 : 0;
 
-  inv.items.forEach((item, idx) => {
+  const drawItem = (item: DocItem, idx: number) => {
     const cells = cols.map((c, i) => {
       const inner = cw[i] - cellPad * 2;
       if (c.key === "item") {
@@ -522,7 +522,27 @@ export async function invoicePdf(inv: InvoiceDoc, receipt?: ReceiptInfo): Promis
     });
     y -= rowH;
     if (!style.zebra) page.drawRectangle({ x: M, y, width: usable, height: 0.5, color: RULE });
-  });
+  };
+
+  // Lines grouped under their sections ("One time", "Quarterly"), each with its total if chosen.
+  let drawn = 0;
+  for (const g of docGroups(inv)) {
+    if (g.name) {
+      // A heading never sits alone at the foot of a page: it keeps room for a line under it.
+      if (ensure(22 + leading + 12)) tableHead();
+      tracked(g.name.toUpperCase(), M + cellPad, y - 15, 7.5, bold, brand, 1.4);
+      y -= 22;
+    }
+    for (const item of g.items) drawItem(item, drawn++);
+    if (g.name && inv.layout.sectionTotals) {
+      if (ensure(22)) tableHead();
+      const value = formatINR(g.total);
+      right(value, W - M - cellPad, y - 14, body, bold);
+      right(`${g.name} total`, W - M - cellPad - bold.widthOfTextAtSize(value, body) - 14, y - 14, body, regular, MUTED);
+      y -= 22;
+      page.drawRectangle({ x: M, y, width: usable, height: 0.5, color: RULE });
+    }
+  }
   y -= 10;
 
   // -------------------------------------------------------------------------------------------

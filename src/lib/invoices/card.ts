@@ -4,7 +4,8 @@ export interface InvoiceCard {
   invoice_no: string;
   invoice_type: string;
   title: string | null;
-  amount: string | number;
+  /** Null when the total is hidden. */
+  amount: string | number | null;
   business: string | null;
   logo_path: string | null;
   card_color: string | null;

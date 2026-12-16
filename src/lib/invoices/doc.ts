@@ -49,6 +49,8 @@ export interface DocItem {
   taxable: Paise;
   tax: Paise;
   total: Paise;
+  /** The heading the line sits under, e.g. "One time" or "Quarterly". */
+  section: string | null;
 }
 
 export interface DocPayment {
@@ -111,6 +113,8 @@ export interface InvoiceLayout {
   columns?: ColumnOverrides;
   /** Leave the subtotal, tax, grand total and amount in words off the document. */
   hide_total?: boolean;
+  /** Show a total under each section. */
+  section_totals?: boolean;
 }
 
 export interface DocLayout {
@@ -122,6 +126,7 @@ export interface DocLayout {
   columns: ColumnOverrides;
   /** The totals block is left off. The lines and their amounts still show. */
   hideTotal: boolean;
+  sectionTotals: boolean;
 }
 
 export const LETTERHEAD_DEFAULTS = { top: 18, bottom: 10 };
@@ -134,6 +139,7 @@ export function docLayout(l: InvoiceLayout | null | undefined): DocLayout {
     bottom: letterhead ? (l?.bottom ?? LETTERHEAD_DEFAULTS.bottom) / 100 : 0,
     columns: l?.columns ?? {},
     hideTotal: Boolean(l?.hide_total),
+    sectionTotals: Boolean(l?.section_totals),
   };
 }
 
@@ -204,6 +210,7 @@ export interface DocRecord {
     sgst_amount: string | number;
     igst_amount: string | number;
     line_total: string | number;
+    section?: string | null;
   }[];
   totals: {
     subtotal: string | number;
@@ -315,6 +322,7 @@ export function docFromRecord(r: DocRecord, digitalUrl: string | null): InvoiceD
       taxable: toPaise(x.taxable_amount),
       tax: toPaise(x.cgst_amount) + toPaise(x.sgst_amount) + toPaise(x.igst_amount),
       total: toPaise(x.line_total),
+      section: x.section?.trim() || null,
     })),
     subtotal: toPaise(t.subtotal),
     discount: toPaise(t.discount_total),
@@ -363,7 +371,7 @@ export interface DraftForm {
   notes: string;
   terms: string;
   footer: string;
-  items: { name: string; description: string; reference_url: string; sku: string; hsn: string; quantity: string; unit: string; rate: string; discount_percent: string; tax_rate: string }[];
+  items: { name: string; description: string; reference_url: string; sku: string; hsn: string; quantity: string; unit: string; rate: string; discount_percent: string; tax_rate: string; section?: string }[];
   layout?: InvoiceLayout;
 }
 
@@ -421,6 +429,7 @@ export function docFromDraft(f: DraftForm, seller: SellerSnapshot, payment: Paym
       taxable: c.lines[i].taxable,
       tax: c.lines[i].cgst + c.lines[i].sgst + c.lines[i].igst,
       total: c.lines[i].total,
+      section: x.section?.trim() || null,
     })),
     subtotal: c.subtotal,
     discount: c.discount,
@@ -515,6 +524,34 @@ export function cellText(item: DocItem, key: DocColumn["key"]): string {
       return formatINR(item.amount);
   }
 }
+
+export interface DocGroup {
+  /** Null for lines with no section. */
+  name: string | null;
+  items: DocItem[];
+  /** The lines' totals after discount, with their GST. */
+  total: Paise;
+}
+
+/**
+ * The lines grouped by section, in the order each section first appears. One unnamed group when
+ * no line has a section, so a plain invoice reads exactly as before.
+ */
+export function docGroups(doc: Pick<InvoiceDoc, "items">): DocGroup[] {
+  const groups: DocGroup[] = [];
+  for (const item of doc.items) {
+    let g = groups.find((x) => x.name === item.section);
+    if (!g) groups.push((g = { name: item.section, items: [], total: 0n }));
+    g.items.push(item);
+    g.total += item.total;
+  }
+  // Numbered in the order they are shown, so a regrouped list still reads 01, 02, 03.
+  let n = 0;
+  return groups.map((g) => ({ ...g, items: g.items.map((item) => ({ ...item, n: ++n })) }));
+}
+
+/** Sections whose totals are shown, with their totals. Empty unless the option is on. */
+export const sectionTotals = (doc: InvoiceDoc) => (doc.layout.sectionTotals ? docGroups(doc).filter((g): g is DocGroup & { name: string } => Boolean(g.name)) : []);
 
 export interface TotalRow {
   label: string;

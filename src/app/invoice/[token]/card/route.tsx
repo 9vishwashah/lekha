@@ -36,7 +36,7 @@ export async function GET(_: Request, ctx: RouteContext<"/invoice/[token]/card">
     kicker: card.title ? `${business} · ${documentTitle(card.invoice_type)}` : documentTitle(card.invoice_type),
     title: card.title ?? business,
     headline: `${docWords(card.invoice_type).Noun} No. ${card.invoice_no}`,
-    amount: formatINR(toPaise(card.amount)),
+    amount: card.amount === null ? null : formatINR(toPaise(card.amount)),
     badge: `Secure ${docWords(card.invoice_type).noun}`,
     color: "ink",
     hex: card.card_color,

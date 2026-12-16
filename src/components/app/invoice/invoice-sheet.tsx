@@ -1,8 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- logos and signatures are small public images */
+import { Fragment } from "react";
 import { formatINR } from "@/lib/domain/money";
 import { formatDate, formatDateLong } from "@/lib/domain/dates";
 import { docWords } from "@/lib/domain/invoice";
-import { TEMPLATE_STYLE, cellText, docColumns, factRows, onColor, tint, totalRows, type InvoiceDoc } from "@/lib/invoices/doc";
+import { TEMPLATE_STYLE, cellText, docColumns, docGroups, factRows, onColor, tint, totalRows, type InvoiceDoc } from "@/lib/invoices/doc";
 import { qrPath } from "@/lib/invoices/qr";
 import { SheetPager } from "./sheet-pager";
 
@@ -247,7 +248,16 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
             </tr>
           </thead>
           <tbody>
-            {doc.items.map((item, idx) => (
+            {docGroups(doc).map((g) => (
+              <Fragment key={g.name ?? ""}>
+                {g.name && (
+                  <tr data-flow>
+                    <td colSpan={cols.length} className="px-2 pb-1.5 pt-3.5 text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: doc.brand }}>
+                      {g.name}
+                    </td>
+                  </tr>
+                )}
+            {g.items.map((item, idx) => (
               <tr data-flow key={item.n} className={`align-top ${style.zebra ? "" : "border-b border-[#e3e0d9]"}`} style={style.zebra && idx % 2 ? { background: tint(doc.brand) } : undefined}>
                 {cols.map((c) => (
                   <td key={c.key} className="break-words px-2 py-2.5 leading-snug" style={{ textAlign: c.align, color: c.key === "n" ? doc.brand : undefined, fontWeight: c.key === "n" || c.key === "item" || c.key === "amount" ? 600 : 400 }}>
@@ -258,6 +268,16 @@ export function InvoiceSheet({ doc }: { doc: InvoiceDoc }) {
                   </td>
                 ))}
               </tr>
+            ))}
+                {g.name && doc.layout.sectionTotals && (
+                  <tr data-flow className="border-b border-[#e3e0d9]">
+                    <td colSpan={cols.length} className="px-2 py-2 text-right">
+                      <span className="mr-4 text-[#5f5c52]">{g.name} total</span>
+                      <span className="font-semibold">{formatINR(g.total)}</span>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>

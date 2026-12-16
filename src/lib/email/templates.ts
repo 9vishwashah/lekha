@@ -126,27 +126,30 @@ export function monthlySummaryEmail(p: { name: string | null; workspace: string;
 }
 
 /** 5. An invoice sent by email, with the link to view, download and pay. */
-export function invoiceEmail(p: { business: string; sender: string; clientName: string; invoiceNo: string; total: Paise; balance: Paise; dueDate?: string | null; url: string; type?: string }): Email {
+export function invoiceEmail(p: { business: string; sender: string; clientName: string; invoiceNo: string; total: Paise; balance: Paise; dueDate?: string | null; url: string; type?: string; hideTotal?: boolean }): Email {
   const quotation = p.type === "quotation";
+  // A hidden total is never sent. An invoice still says what is due, since that is what gets paid.
+  const quiet = quotation && p.hideTotal;
+  const figure = quiet ? "" : ` · ${rupees(quotation ? p.total : p.balance)}`;
   const label = quotation ? "Quotation" : p.type === "proforma" ? "Proforma invoice" : "Invoice";
   const until = p.dueDate ? formatDateShort(p.dueDate) : null;
   const { html, text } = renderEmail({
-    preheader: quotation ? `${label} ${p.invoiceNo} · ${rupees(p.total)}${until ? `, valid until ${until}` : ""}` : `${label} ${p.invoiceNo} · ${rupees(p.balance)} due${until ? ` by ${until}` : ""}`,
+    preheader: quotation ? `${label} ${p.invoiceNo}${figure}${until ? `, valid until ${until}` : ""}` : `${label} ${p.invoiceNo}${figure} due${until ? ` by ${until}` : ""}`,
     from: `from ${p.business}`,
     tone: "lavender",
     kicker: `${label} ${p.invoiceNo} · ${p.business}`,
-    amount: rupees(p.balance),
+    amount: quiet ? undefined : rupees(quotation ? p.total : p.balance),
     headline: quotation ? (until ? `valid until ${until}` : "quoted total") : until ? `due by ${until}` : "amount due",
     paragraphs: [`Hi ${first(p.clientName)},`, `Please find your ${label.toLowerCase()} from ${p.business}. ${quotation ? "You can view it and download the PDF from the link below. Reply to this email to go ahead, or if you would like any changes." : "You can view it, download the PDF and pay from the link below."}`],
     rows: [
       { label: `${label} no.`, value: p.invoiceNo },
-      { label: "Total", value: rupees(p.total) },
-      ...(p.balance !== p.total ? [{ label: "Still due", value: rupees(p.balance), tone: "out" as const }] : []),
+      ...(p.hideTotal ? [] : [{ label: "Total", value: rupees(p.total) }]),
+      ...(!quotation && (p.hideTotal || p.balance !== p.total) ? [{ label: "Still due", value: rupees(p.balance), tone: "out" as const }] : []),
     ],
     button: { label: quotation ? "View quotation" : "View & pay invoice", url: p.url },
     footer: `Sent by ${p.sender} from ${p.business} using Lekha. Reply to this email to reach them directly.`,
   });
-  return { subject: `${label} ${p.invoiceNo} from ${p.business} · ${rupees(p.balance)}`, html, text };
+  return { subject: `${label} ${p.invoiceNo} from ${p.business}${figure}`, html, text };
 }
 
 /** 6. A payment receipt: thank you, the amount, where the invoice stands, and the receipt PDF. */
