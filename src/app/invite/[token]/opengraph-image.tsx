@@ -12,6 +12,9 @@ export default async function Image({ params }: { params: Promise<{ token: strin
   if (!preview || preview.status !== "pending") {
     return renderCard({ kicker: "Lekha", title: "Invitation", headline: "This invitation is no longer open", badge: "Invite", color: "ink" });
   }
+  if (preview.scope === "client") {
+    return renderCard({ kicker: "Lekha", title: preview.invited_by ?? "Lekha", headline: "Wants to keep your account together, always up to date", badge: "Connect", color: "pink" });
+  }
   const ledger = preview.scope === "ledger";
   return renderCard({
     kicker: ledger ? [preview.workspace_name, preview.ledger_type === "personal" ? "Shared account" : "Ledger"].filter(Boolean).join(" · ") : "Workspace",

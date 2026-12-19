@@ -5,6 +5,8 @@ import { userDb } from "@/lib/supabase/server";
 import { getWorkspace, requireUser } from "@/lib/server/context";
 import { type ActionResult, fail } from "@/lib/server/errors";
 import { username } from "@/lib/validation/profile";
+import { newToken, openToken, sealToken } from "@/lib/server/tokens";
+import { appUrl } from "@/lib/env";
 
 const uuid = z.string().uuid();
 const permissions = z
@@ -41,6 +43,41 @@ export async function linkClient(contractorId: string, name: string): Promise<Ac
   revalidatePath(`/contractors/${contractorId}`);
   revalidatePath("/contractors");
   return { ok: true, message: `Linked to @${(data as { username: string }).username}` };
+}
+
+/** The personal invite for a client card: the open one if there is one, otherwise a new one. */
+export async function getClientInvite(contractorId: string): Promise<ActionResult<{ url: string; expiresAt: string }>> {
+  await requireUser();
+  const id = uuid.parse(contractorId);
+  const db = await userDb();
+  const open = await db.rpc("client_invite", { p_contractor: id });
+  if (open.error) return fail(open.error);
+  const current = open.data as { token_ciphertext: string; expires_at: string } | null;
+  const known = openToken(current?.token_ciphertext);
+  if (current && known) return { ok: true, data: { url: `${appUrl()}/invite/${known}`, expiresAt: current.expires_at } };
+  const token = newToken();
+  const { data, error } = await db.rpc("create_client_invite", { p_contractor: id, p_token: token, p_ciphertext: sealToken(token) });
+  if (error) return fail(error);
+  return { ok: true, data: { url: `${appUrl()}/invite/${token}`, expiresAt: (data as { expires_at: string }).expires_at } };
+}
+
+export async function cancelClientInvite(contractorId: string): Promise<ActionResult> {
+  await requireUser();
+  const db = await userDb();
+  const { error } = await db.rpc("cancel_client_invites", { p_contractor: uuid.parse(contractorId) });
+  if (error) return fail(error);
+  return { ok: true, message: "Link cancelled. It no longer opens." };
+}
+
+/** The linked person is who this card is about: they see the entries recorded here before they joined. */
+export async function openClientHistory(contractorId: string): Promise<ActionResult> {
+  await requireUser();
+  const db = await userDb();
+  const { error } = await db.rpc("open_client_history", { p_contractor: uuid.parse(contractorId) });
+  if (error) return fail(error);
+  revalidatePath(`/contractors/${contractorId}`);
+  revalidatePath("/contractors");
+  return { ok: true, message: "Done. They can see your entries now." };
 }
 
 /**

@@ -16,6 +16,7 @@ const ICON = {
   invoice_viewed: Eye,
   invoice_claim: HandCoins,
   joined: UserPlus,
+  connected: UserPlus,
   invoice_overdue: FileWarning,
   advance_due: FileWarning,
 } as const;

@@ -4,7 +4,7 @@ import { anonDb } from "@/lib/supabase/server";
 import { isTokenShape } from "@/lib/server/shared";
 
 export interface InvitePreview {
-  scope: "workspace" | "ledger";
+  scope: "workspace" | "ledger" | "client";
   status: "pending" | "accepted" | "revoked" | "expired";
   ledger_name: string | null;
   ledger_type: string | null;

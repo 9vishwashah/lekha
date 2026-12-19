@@ -3,7 +3,7 @@ import { formatINR, toPaise } from "@/lib/domain/money";
 /** A notification as stored (public.notifications). */
 export interface NotificationRow {
   id: number;
-  kind: "entry" | "expense" | "payment" | "confirmed" | "invoice_viewed" | "invoice_claim" | "joined" | "invoice_overdue" | "advance_due";
+  kind: "entry" | "expense" | "payment" | "confirmed" | "invoice_viewed" | "invoice_claim" | "joined" | "connected" | "invoice_overdue" | "advance_due";
   actor_name: string | null;
   subject: string | null;
   amount: string | number | null;
@@ -39,6 +39,8 @@ export function describeNotification(n: NotificationRow): { title: string; body:
       return { title: `${who} says they paid ${money(n.amount)}`, body: `${subject} · check it against your account`, tone: "in" };
     case "joined":
       return { title: `${who} joined Lekha`, body: `${n.detail ?? ""} · tap to link your client ${subject}`.trim(), tone: "in" };
+    case "connected":
+      return { title: `${who} is connected`, body: `${n.detail ?? ""} · sees your shared entries on ${subject}. Not them? Unlink on their page.`.trim(), tone: "in" };
     case "invoice_overdue":
       return { title: `${subject} is overdue`, body: [who !== "Someone" ? who : null, `${money(n.amount)} due`, n.detail].filter(Boolean).join(" · "), tone: "warn" };
     case "advance_due":

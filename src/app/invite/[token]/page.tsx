@@ -25,8 +25,9 @@ export async function generateMetadata(props: PageProps<"/invite/[token]">): Pro
   const p = await loadInvitePreview(token);
   if (!p || p.status !== "pending") return base;
   const what = p.scope === "ledger" ? `“${p.ledger_name}”` : (p.workspace_name ?? "a workspace");
-  const title = `${p.invited_by ?? "Someone"} invited you to ${what}`;
-  const description = "Open to join on Lekha. You’ll see only what this invitation covers.";
+  const client = p.scope === "client";
+  const title = client ? `${p.invited_by ?? "Someone"} wants to connect on Lekha` : `${p.invited_by ?? "Someone"} invited you to ${what}`;
+  const description = client ? "Open to see the account you keep together." : "Open to join on Lekha. You’ll see only what this invitation covers.";
   return { ...base, title, description, openGraph: { title, description, siteName: "Lekha", type: "website" }, twitter: { card: "summary_large_image", title, description } };
 }
 
@@ -45,12 +46,14 @@ export default async function InvitePage(props: PageProps<"/invite/[token]">) {
   }
   const ledger = open && preview?.scope === "ledger" ? await loadInvitationLedger(token) : null;
   const here = encodeURIComponent(`/invite/${token}`);
-  const what = preview?.scope === "workspace" ? preview.workspace_name : preview?.ledger_name;
+  const client = preview?.scope === "client";
+  const what = client ? "connect on Lekha" : preview?.scope === "workspace" ? preview.workspace_name : preview?.ledger_name;
   const w = walletOf(preview?.ledger_type === "personal" ? "pink" : preview?.ledger_type === "taxation" ? "lavender" : "mustard");
 
   const can = preview?.permissions ?? {};
-  const abilities =
-    preview?.scope === "workspace"
+  const abilities = client
+    ? ["See every entry between you", "Add your own", "Always the same balance for both"]
+    : preview?.scope === "workspace"
       ? [`Join as ${preview.role}`]
       : [
           preview?.ledger_type === "personal" ? "See your side of every shared expense" : "See this ledger and its balance, live",
@@ -77,11 +80,11 @@ export default async function InvitePage(props: PageProps<"/invite/[token]">) {
   }
 
   const join = userId ? (
-    <AcceptButton token={token} label={preview.scope === "workspace" ? `Join ${what}` : "Join this ledger"} />
+    <AcceptButton token={token} label={client ? "Connect" : preview.scope === "workspace" ? `Join ${what}` : "Join this ledger"} />
   ) : (
     <div className="flex flex-col gap-2 sm:flex-row">
       <LinkButton href={`/sign-up?redirect_url=${here}`} size="lg">
-        Sign up to join
+        {client ? "Sign up to connect" : "Sign up to join"}
       </LinkButton>
       <LinkButton href={`/sign-in?redirect_url=${here}`} size="lg" variant="secondary">
         I have an account
@@ -99,7 +102,7 @@ export default async function InvitePage(props: PageProps<"/invite/[token]">) {
       <section className="flex flex-col gap-5 rounded-[32px] bg-ink p-6 text-seashell sm:flex-row sm:items-center sm:p-8">
         <Avatar name={preview.invited_by ?? "?"} src={avatarUrl(preview.invited_by_avatar)} tone="light" className="size-16 text-xl" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm opacity-70">{preview.invited_by ?? "Someone"} invited you to</p>
+          <p className="text-sm opacity-70">{preview.invited_by ?? "Someone"} {client ? "wants to" : "invited you to"}</p>
           <h1 className="display mt-1 text-[2.2rem] font-extrabold leading-none sm:text-5xl">{what}</h1>
           <ul className="mt-4 flex flex-wrap gap-2 text-[13px]">
             {abilities.map((a) => (

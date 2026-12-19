@@ -22,7 +22,7 @@ import { Avatar, Badge, Card, SectionTitle } from "@/components/ui/bits";
 import { LinkButton } from "@/components/ui/button";
 import { WalletCard } from "@/components/app/wallet-card";
 import { ContractorActions } from "./actions";
-import { ConnectCard, UnlinkButton } from "./connect";
+import { ConnectCard, HistoryCard, UnlinkButton } from "./connect";
 import { AdoptAccount, ClientMoneyButtons } from "./money";
 import { whatsappNumber } from "@/lib/server/share-card";
 import { loadPeople } from "@/lib/server/profiles";
@@ -50,12 +50,17 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
   ]);
   const c = all.find((x) => x.id === id);
   if (!c) notFound();
-  const [account, profile, matchRows, emailRow] = await Promise.all([
+  const [account, profile, matchRows, emailRow, historyRow] = await Promise.all([
     c.linked_user_id ? loadPeople(ctx.db, [c.linked_user_id]).then((m) => m.get(c.linked_user_id!) ?? null) : Promise.resolve(null),
     getMyProfile(),
     ctx.canWrite && !c.linked_user_id && c.phone ? ctx.db.rpc("client_lekha_matches", { p_workspace: ctx.workspace.id }) : Promise.resolve({ data: [] }),
     ctx.db.from("contractors").select("monthly_statement, last_reminded_at").eq("id", id).maybeSingle(),
+    ctx.canWrite && c.is_active ? ctx.db.rpc("client_history_prompt", { p_contractor: id }) : Promise.resolve({ data: null }),
   ]);
+  const history = historyRow.data as { kind: "open" | "merge"; card_id: string; card_name: string; linked_id?: string; user_id: string } | null;
+  // Merging two cards is for admins, so only they are asked.
+  const askHistory = history && (history.kind === "open" || ctx.isAdmin) ? history : null;
+  const historyPerson = askHistory ? (account ?? (await loadPeople(ctx.db, [askHistory.user_id])).get(askHistory.user_id) ?? null) : null;
   const emailState = (emailRow.data as { monthly_statement: boolean; last_reminded_at: string | null } | null) ?? { monthly_statement: false, last_reminded_at: null };
   const found = ((matchRows.data as { contractor_id: string; username: string; full_name: string; avatar_path: string | null }[] | null) ?? []).find((m) => m.contractor_id === id);
   const position = peoplePositions(ctx.workspace.id, ctx.userId, balances, sharedRows, invoices, all).byClient.get(id);
@@ -247,10 +252,17 @@ export default async function ContractorPage(props: PageProps<"/contractors/[id]
         </section>
       )}
 
+      {askHistory && historyPerson && (
+        <HistoryCard
+          prompt={{ kind: askHistory.kind, cardId: askHistory.card_id, cardName: askHistory.card_name, linkedId: askHistory.linked_id }}
+          person={historyPerson}
+        />
+      )}
+
       <ConnectCard
         contractor={{ id: c.id, name: c.name }}
         account={account ?? (c.linked_user_id ? { username: null, fullName: c.name, photo: null } : null)}
-        canWrite={ctx.canWrite && c.is_active}
+        canWrite={ctx.canWrite && c.is_active && !askHistory}
         whatsappTo={whatsappNumber(c.phone)}
         match={found ? { username: found.username, fullName: found.full_name, photo: avatarUrl(found.avatar_path) } : null}
         me={{ name: profile?.full_name ?? null, username: profile?.username ?? null }}

@@ -58,7 +58,7 @@ export function ContractorActions({
         <div className="flex flex-col gap-4">
           <p className="text-[15px] text-ink-2">
             Every ledger, advance and expense linked to <strong>{contractor.name}</strong> moves to the account you choose. {contractor.name} is then
-            marked inactive. Entries and their history are not changed.
+            marked inactive. Entries and their history are not changed. If either is linked to a Lekha account, that person sees the shared entries of both.
           </p>
           <Field label="Merge into">
             {(p) => (

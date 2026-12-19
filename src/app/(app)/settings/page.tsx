@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { auth } from "@clerk/nextjs/server";
 import { getMyProfile, getWorkspace } from "@/lib/server/context";
 import { ProfileForm } from "./profile-form";
 import { avatarUrl } from "@/lib/avatar";
@@ -21,6 +22,8 @@ export default async function SettingsPage() {
       : Promise.resolve({ data: [] }),
     getMyProfile(),
   ]);
+  const claims = (await auth()).sessionClaims as { phone_verified?: unknown } | null;
+  const phoneVerified = String(claims?.phone_verified) === "true";
   const { data: emailPrefs } = await ctx.db.from("user_profiles").select("email_new_activity, email_monthly").eq("user_id", ctx.userId).maybeSingle();
 
   const people = await loadPeople(ctx.db, ((members ?? []) as Member[]).map((m) => m.user_id));
@@ -57,6 +60,20 @@ export default async function SettingsPage() {
             username={profile?.username ?? null}
             photo={avatarUrl(profile?.avatar_path)}
           />
+          {process.env.PHONE_VERIFICATION === "on" && (
+            <p className="mt-5 border-t border-line pt-4 text-[14px] text-ink-2">
+              {phoneVerified ? (
+                "Your mobile number is verified. People who saved you with it are connected automatically."
+              ) : (
+                <>
+                  <Link href="/settings/account" className="font-semibold text-ink underline underline-offset-4">
+                    Verify your mobile by SMS
+                  </Link>{" "}
+                  to connect automatically with people who already keep an account with you under that number.
+                </>
+              )}
+            </p>
+          )}
         </Card>
       </section>
       <section id="email" className="scroll-mt-24">

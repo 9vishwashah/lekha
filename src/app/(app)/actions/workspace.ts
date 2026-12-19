@@ -236,11 +236,13 @@ export async function acceptInvitation(token: string): Promise<ActionResult<{ hr
   const db = await userDb();
   const { data, error } = await db.rpc("accept_invitation", { p_token: token, p_display_name: me.name, p_email: me.email });
   if (error) return fail(error);
-  const result = data as { scope: string; workspace_id: string; ledger_id: string | null };
-  if (result.scope === "workspace") {
+  const result = data as { scope: string; workspace_id: string | null; ledger_id: string | null; card_id?: string | null };
+  // For a client invite this is their own workspace, where the card for the sender is.
+  if (result.workspace_id && (result.scope === "workspace" || result.card_id)) {
     (await cookies()).set(WORKSPACE_COOKIE, result.workspace_id, cookieOptions);
   }
   updateTag(MEMBERSHIPS_TAG);
   revalidatePath("/", "layout");
+  if (result.scope === "client") return { ok: true, data: { href: result.card_id ? `/contractors/${result.card_id}` : "/shared" } };
   return { ok: true, data: { href: result.ledger_id ? `/ledgers/${result.ledger_id}` : "/dashboard" } };
 }

@@ -11,6 +11,13 @@ describe("Invite on Lekha message", () => {
     expect(text).not.toMatch(/\n\n\n/);
   });
 
+  it("with a personal link, sends only that link", () => {
+    const text = inviteMessage("Divya", { name: "Vishwa", username: "vishwa" }, "https://x.test", "https://x.test/invite/abc");
+    expect(text).toContain("https://x.test/invite/abc");
+    expect(text).not.toContain("/sign-up");
+    expect(text).not.toContain("@vishwa");
+  });
+
   it("still reads well without a username or name", () => {
     const text = inviteMessage("", { name: null, username: null }, "https://x.test");
     expect(text).toContain("Hi there");

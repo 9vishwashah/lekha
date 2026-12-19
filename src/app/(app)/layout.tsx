@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { auth } from "@clerk/nextjs/server";
+import { userDb } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { BottomNav, QuickAddButton, Sidebar } from "@/components/app/nav";
 import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
@@ -30,6 +32,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (loaded.problem) return <ServiceProblem kind={loaded.problem.kind} code={loaded.problem.code} />;
   // Everyone picks a username once; it is how people add each other.
   if (!profile?.username) redirect("/onboarding");
+  // A number they confirmed by SMS connects them to the people who already keep accounts with it.
+  // The database reads the number from the session token itself and does this once per number.
+  const claims = (await auth()).sessionClaims as { phone_verified?: unknown } | null;
+  if (String(claims?.phone_verified) === "true") {
+    const { error } = await (await userDb()).rpc("connect_by_verified_phone");
+    if (error) console.error("[db] connect_by_verified_phone", error.code, error.message);
+  }
   const me = { name: profile.full_name, username: profile.username, photo: avatarUrl(profile.avatar_path) };
   const memberships = loaded.memberships;
   const chosen = (await cookies()).get(WORKSPACE_COOKIE)?.value;

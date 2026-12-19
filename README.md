@@ -85,6 +85,17 @@ Optional sample data for a scratch database: `supabase/seed.sql` (instructions i
 3. Copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` into `.env.local`. For a quick local start without an account, `npx clerk@latest init` writes temporary development keys.
 4. Paths are already set: `/sign-in`, `/sign-up`; account management lives at `/settings/account`.
 
+#### Verified mobile numbers (optional)
+
+Someone who confirms their mobile by SMS is connected to the client cards that carry exactly that number. The number typed on a profile never does this; it only suggests a link. To turn it on:
+
+1. In Clerk, enable **Phone number** with SMS verification, and allow SMS to the countries you need (India). SMS is billed by Clerk.
+2. In **Sessions → Customize session token**, add these to the existing claims:
+   ```json
+   { "phone": "{{user.primary_phone_number}}", "phone_verified": "{{user.phone_number_verified}}" }
+   ```
+3. Set `PHONE_VERIFICATION=on` to show the prompt in Settings.
+
 ### 3. App secrets
 
 | Variable | Purpose |
